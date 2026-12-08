@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terminal Hub</title>
+<style>
+  :root { --bg:#0e1014; --card:#171a21; --line:#272c37; --text:#e8eaf0; --sub:#8b93a5; --acc:#5b8cff; --ok:#3ecf8e; --off:#5b6272; --danger:#ff6b6b; --warn:#f5b84b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 -apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif; }
+  header { display:flex; align-items:center; gap:16px; padding:16px 28px; }
+  h1 { font-size:18px; margin:0; white-space:nowrap; }
+  #q { max-width:320px; margin-left:auto; }
+  .wrap { max-width:980px; margin:0 auto; padding:0 28px 80px; }
+  /* 分類タブ */
+  [role=tablist] { display:flex; gap:4px; border-bottom:1px solid var(--line); padding:0 28px; position:sticky; top:0; background:var(--bg); z-index:5; }
+  [role=tab] { background:none; border:none; border-bottom:2px solid transparent; border-radius:0; color:var(--sub); padding:12px 20px; font-size:15px; display:flex; gap:8px; align-items:center; margin-bottom:-1px; cursor:pointer; }
+  [role=tab]:hover { color:var(--text); }
+  [role=tab][aria-selected=true] { color:var(--text); font-weight:600; border-bottom-color:var(--acc); }
+  [role=tab].drop { background:rgba(91,140,255,.18); color:var(--text); outline:2px dashed var(--acc); outline-offset:-4px; }
+  .count { font-size:12px; min-width:22px; text-align:center; padding:0 7px; border-radius:99px; background:#262b36; color:var(--sub); font-weight:600; }
+  [aria-selected=true] .count { background:var(--acc); color:#fff; }
+  .panel { padding-top:18px; } .panel[hidden] { display:none; }
+  .legend { color:var(--sub); font-size:12.5px; margin:18px 0 0; display:flex; flex-wrap:wrap; gap:6px 18px; align-items:center; }
+  .legend span { display:inline-flex; align-items:center; gap:7px; }
+  button, select { font:inherit; color:var(--text); background:#232834; border:1px solid var(--line); border-radius:8px; padding:7px 14px; cursor:pointer; }
+  button:hover:not(:disabled), select:hover { border-color:var(--acc); }
+  button:disabled { opacity:.4; cursor:not-allowed; }
+  button:focus-visible, input:focus-visible, select:focus-visible, [role=tab]:focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
+  button.primary { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+  button.danger:hover:not(:disabled) { border-color:var(--danger); color:var(--danger); }
+  button.mini { padding:2px 8px; font-size:12px; }
+  select.move { padding:6px 10px; font-size:13px; }
+  input { width:100%; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:9px 12px; font:inherit; }
+  /* カード */
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 18px; margin-bottom:10px; transition:border-color .15s, opacity .15s; }
+  .card[draggable=true] { cursor:grab; } .card.dragging { opacity:.4; }
+  .card.offline { background:#13161c; }
+  .top { display:flex; gap:14px; align-items:center; }
+  .info { flex:1; min-width:0; }
+  .title { display:flex; align-items:center; gap:10px; font-weight:600; font-size:16px; }
+  .title span.t { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .offline .title span.t { color:#aeb4c2; }
+  .meta { color:var(--sub); font-size:13px; margin-top:3px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:ui-monospace,Menlo,monospace; }
+  /* つながっているか(文字を使わず、形と色で表す) */
+  .net { width:14px; height:14px; border-radius:50%; flex:none; display:inline-block; }
+  .net.on { background:var(--ok); box-shadow:0 0 0 3px rgba(62,207,142,.18), 0 0 10px var(--ok); }
+  .net.on.busy { animation:pulse 1.3s ease-in-out infinite; }
+  .net.off { border:2px solid var(--off); background:transparent; }
+  .pill { font-size:12px; font-weight:600; padding:2px 10px; border-radius:99px; border:1px solid var(--line); color:var(--sub); flex:none; display:inline-flex; align-items:center; font-family:-apple-system,"Hiragino Sans",sans-serif; }
+  .pill.busy { color:var(--ok); border-color:rgba(62,207,142,.5); background:rgba(62,207,142,.08); }
+  .pill.idle { color:var(--acc); border-color:rgba(91,140,255,.4); }
+  @keyframes pulse { 50% { opacity:.35; } }
+  .badge { font-size:11px; padding:1px 7px; border-radius:99px; border:1px solid var(--line); color:var(--sub); }
+  .icon { background:none; border:none; color:var(--sub); padding:0 6px; font-size:14px; line-height:1; border-radius:6px; flex:none; }
+  .icon:hover { color:var(--text); background:#232834; }
+  .icon.on { color:var(--warn); }
+  .title .edit { opacity:0; transition:opacity .15s; } .card:hover .edit, .edit:focus-visible { opacity:1; }
+  .namein { font:inherit; font-weight:600; font-size:16px; padding:2px 8px; width:min(420px,100%); }
+  .topic { margin-top:6px; font-size:13px; color:#c3c9d6; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .topic span { color:var(--sub); margin-right:6px; font-size:12px; }
+  .tools { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .tool { font-size:12px; padding:1px 9px; border-radius:99px; border:1px solid var(--line); color:var(--sub); }
+  .tool.ok { color:var(--ok); border-color:rgba(62,207,142,.45); } .tool.no { color:var(--warn); border-color:rgba(245,184,75,.55); }
+  .toolbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:28px 0 0; padding:10px 14px; background:var(--card); border:1px solid var(--line); border-radius:12px; }
+  .toolbar b { font-size:12px; color:var(--sub); margin-right:4px; font-weight:600; }
+  .rowbtn { display:flex; gap:6px; flex:none; flex-wrap:wrap; justify-content:flex-end; align-items:center; }
+  .detail { margin-top:12px; padding-top:12px; border-top:1px dashed var(--line); }
+  .detail h4 { margin:0 0 6px; font-size:12px; color:var(--sub); font-weight:600; }
+  .file { display:flex; gap:10px; align-items:center; padding:5px 0; font-size:13px; }
+  .file .p { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:ui-monospace,Menlo,monospace; }
+  .file time { color:var(--sub); font-size:12px; flex:none; }
+  .urls a { display:inline-block; margin:0 10px 6px 0; padding:4px 12px; border:1px solid var(--acc); color:var(--acc); border-radius:8px; text-decoration:none; font-size:13px; }
+  .urls small { color:var(--sub); margin-left:4px; }
+  .lead { color:var(--sub); font-size:13px; }
+  .empty { text-align:center; color:var(--sub); padding:56px 0; }
+  #toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:#232834; border:1px solid var(--line); padding:10px 18px; border-radius:10px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:20; }
+  #toast.show { opacity:1; } #toast.err { border-color:var(--danger); }
+  @media (max-width:640px) { header { flex-wrap:wrap; } [role=tablist] { padding:0 12px; overflow-x:auto; } [role=tab] { padding:12px; white-space:nowrap; } .top { flex-direction:column; align-items:stretch; } #q { max-width:none; } }
+  @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Terminal Hub</h1>
+  <input id="q" type="search" placeholder="名前・フォルダ・依頼文で絞り込み" aria-label="絞り込み">
+</header>
+
+<div role="tablist" aria-label="分類">
+  <button role="tab" id="tab-hp" aria-controls="p-hp" aria-selected="true">HP制作 <span class="count" id="c-hp">0</span></button>
+  <button role="tab" id="tab-app" aria-controls="p-app" aria-selected="false" tabindex="-1">アプリ制作 <span class="count" id="c-app">0</span></button>
+  <button role="tab" id="tab-other" aria-controls="p-other" aria-selected="false" tabindex="-1">その他 <span class="count" id="c-other">0</span></button>
+</div>
+
+<div class="wrap">
+  <section class="panel" id="p-hp" role="tabpanel" aria-labelledby="tab-hp"></section>
+  <section class="panel" id="p-app" role="tabpanel" aria-labelledby="tab-app" hidden></section>
+  <section class="panel" id="p-other" role="tabpanel" aria-labelledby="tab-other" hidden></section>
+  <div class="legend" aria-label="表示の見方">
+    <span><i class="net on"></i>Terminal で開いている</span>
+    <span><i class="net off"></i>閉じている(「復元」で戻せます)</span>
+    <span>カードを上のタブへドラッグして、分類を移せます</span>
+  </div>
+  <div class="toolbar" id="toolbar" aria-label="ツールのログイン状態"></div>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+let HOME = "";
+const short = (p) => (HOME && (p || "").startsWith(HOME) ? "~" + p.slice(HOME.length) : p || "");
+const CATS = [{ id: "hp", label: "HP制作" }, { id: "app", label: "アプリ制作" }, { id: "other", label: "その他" }];
+const catLabel = (id) => (CATS.find((c) => c.id === id) || CATS[2]).label;
+let tabsData = [], toolState = {}, expanded = new Set(), detailData = {}, cur = "other", editing = false, dragging = false;
+
+async function api(path, method = "GET", body) {
+  const r = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || "エラーが発生しました");
+  return data;
+}
+function toast(msg, err) {
+  const t = $("#toast"); t.textContent = msg; t.className = "show" + (err ? " err" : "");
+  clearTimeout(toast.t); toast.t = setTimeout(() => (t.className = ""), 2600);
+}
+function ago(ts) {
+  if (!ts) return "未使用";
+  const m = Math.floor((Date.now() - ts) / 60000);
+  if (m < 1) return "たった今"; if (m < 60) return `${m}分前`;
+  const h = Math.floor(m / 60); if (h < 24) return `${h}時間前`;
+  return `${Math.floor(h / 24)}日前`;
+}
+const match = (q, ...f) => !q || f.join(" ").toLowerCase().includes(q);
+const byKey = (k) => tabsData.find((x) => x.key === k);
+
+/* ---------- 分類タブ ---------- */
+function select(id, focus) {
+  cur = id; localStorage.setItem("hub.cat", id);
+  for (const c of CATS) {
+    const b = $("#tab-" + c.id), on = c.id === id;
+    b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; $("#p-" + c.id).hidden = !on;
+    if (on && focus) b.focus();
+  }
+}
+const tl = document.querySelector("[role=tablist]");
+tl.addEventListener("click", (e) => { const b = e.target.closest("[role=tab]"); if (b) select(b.id.slice(4)); });
+tl.addEventListener("keydown", (e) => {
+  const i = CATS.findIndex((c) => c.id === cur);
+  if (e.key === "ArrowRight") select(CATS[(i + 1) % 3].id, true);
+  if (e.key === "ArrowLeft") select(CATS[(i + 2) % 3].id, true);
+});
+$("#q").addEventListener("input", render);
+
+/* ドラッグでタブを移動 */
+async function moveTo(key, cat) {
+  const t = byKey(key); if (!t || t.category === cat) return;
+  try { await api(`/api/tabs/${encodeURIComponent(key)}/category`, "POST", { category: cat }); toast(`「${t.title}」を ${catLabel(cat)} に移しました`); } catch (e) { toast(e.message, true); }
+  refreshTabs();
+}
+document.addEventListener("dragstart", (e) => {
+  const c = e.target.closest && e.target.closest(".card[draggable=true]"); if (!c) return;
+  dragging = true; c.classList.add("dragging"); e.dataTransfer.setData("text/plain", c.dataset.key); e.dataTransfer.effectAllowed = "move";
+});
+document.addEventListener("dragend", () => { dragging = false; document.querySelectorAll(".dragging").forEach((x) => x.classList.remove("dragging")); document.querySelectorAll("[role=tab].drop").forEach((x) => x.classList.remove("drop")); });
+tl.addEventListener("dragover", (e) => { const b = e.target.closest("[role=tab]"); if (b) { e.preventDefault(); document.querySelectorAll("[role=tab].drop").forEach((x) => x !== b && x.classList.remove("drop")); b.classList.add("drop"); } });
+tl.addEventListener("dragleave", (e) => { const b = e.target.closest("[role=tab]"); if (b && !b.contains(e.relatedTarget)) b.classList.remove("drop"); });
+tl.addEventListener("drop", (e) => { const b = e.target.closest("[role=tab]"); if (!b) return; e.preventDefault(); b.classList.remove("drop"); moveTo(e.dataTransfer.getData("text/plain"), b.id.slice(4)); });
+
+/* ---------- カード ---------- */
+const TOOL_ORDER = ["Claude", "GitHub", "Vercel", "Node.js", "GAS", "21st", "Google", "Git", "Python", "Rust", "Codex", "Gmail", "Artifacts", "Expo"];
+function toolBadges(tools) {
+  const names = Object.keys(tools || {}).sort((a, b) => (TOOL_ORDER.indexOf(a) + 99) % 99 - (TOOL_ORDER.indexOf(b) + 99) % 99);
+  if (!names.length) return "";
+  return `<div class="tools" aria-label="使っているツール">${names.map((n) => {
+    const st = toolState[n]; const cls = st ? st.state : "unknown";
+    return `<span class="tool ${cls}" title="${esc(st ? st.detail : "ログイン状態は確認できません")}">${cls === "ok" ? "✔ " : cls === "no" ? "! " : ""}${esc(n)}${tools[n] > 1 ? " ×" + tools[n] : ""}</span>`;
+  }).join("")}</div>`;
+}
+function detailHtml(key) {
+  const d = detailData[key]; if (!d) return '<div class="detail"><div class="lead">読み込み中…</div></div>';
+  const urls = d.urls.length ? `<h4>動いているページ</h4><div class="urls">${d.urls.map((u) => `<span><a href="${esc(u.url)}" target="_blank" rel="noopener">${esc(u.url)} ↗</a><small>${esc(u.note)}</small></span>`).join("")}</div>` : "";
+  const files = d.files.length ? `<h4>${esc(d.note)}(新しい順)</h4>${d.files.map((f) => `<div class="file"><span class="p" title="${esc(f.path)}">${esc(f.rel)}</span><time>${ago(f.ts)}</time>${f.canOpen ? `<button class="mini" data-t="file" data-path="${esc(f.path)}">開く</button>` : ""}<button class="mini" data-t="file" data-reveal="1" data-path="${esc(f.path)}">Finder</button></div>`).join("")}` : `<div class="lead">${esc(d.note)}は、まだありません。</div>`;
+  return `<div class="detail">${urls}${files}</div>`;
+}
+function titleRow(t) {
+  const on = !t.closedAt, busy = on && t.kind === "claude" && t.status === "busy";
+  const net = `<i class="net ${on ? "on" : "off"} ${busy ? "busy" : ""}" role="img" aria-label="${on ? "Terminal で開いています" : "閉じています"}" title="${on ? "Terminal で開いています" : "閉じています"}"></i>`;
+  let pill = "";
+  if (on) pill = t.kind === "claude" ? `<span class="pill ${busy ? "busy" : "idle"}">${busy ? "作業中" : "待機中"}</span>` : `<span class="pill">シェル</span>`;
+  else pill = `<span class="pill">${t.kind === "claude" ? "Claude の会話" : "シェル"}</span>`;
+  return `<div class="title">${net}${pill}<span class="t" data-name title="ダブルクリックで名前を変更">${esc(t.title)}</span><button class="icon edit" data-t="rename" title="名前を変更" aria-label="名前を変更">✎</button>${t.renamed ? '<span class="badge" title="元の名前: ' + esc(t.rawTitle) + '">変更済み</span>' : ""}<button class="icon ${t.pinned ? "on" : ""}" data-t="pin" title="${t.pinned ? "ピン留めを外す" : "ピン留めする"}" aria-label="ピン留め" aria-pressed="${!!t.pinned}">${t.pinned ? "★" : "☆"}</button></div>`;
+}
+function topicRow(t) {
+  if (!t.topic) return "";
+  const last = t.lastPrompt && t.lastPrompt !== t.topic ? `<div class="topic" title="${esc(t.lastPrompt)}"><span>最新</span>${esc(t.lastPrompt)}</div>` : "";
+  return `<div class="topic" title="${esc(t.topic)}"><span>最初の依頼</span>${esc(t.topic)}</div>${last}`;
+}
+function card(t) {
+  const on = !t.closedAt;
+  let sub;
+  if (on) sub = t.kind === "claude" ? (t.status === "busy" ? "Claude が処理しています" : `Claude が入力を待っています${t.statusAt ? "(" + ago(t.statusAt) + "から)" : ""}`) : (t.running ? "実行中: " + t.running : "コマンド待ち");
+  else sub = `${ago(t.closedAt)}に閉じました${t.kind === "claude" ? " · 会話の続きから復元できます" : ""}`;
+  const move = `<select class="move" data-t="move" aria-label="分類を移す" title="分類を移す">${CATS.map((c) => `<option value="${c.id}" ${c.id === t.category ? "selected" : ""}>${c.label}</option>`).join("")}</select>`;
+  const act = on ? '<button class="primary" data-t="focus" title="Terminal のこのタブを手前に出す">表示</button>' : '<button class="primary" data-t="restore">復元</button><button class="danger" data-t="forget">削除</button>';
+  return `<div class="card ${on ? "" : "offline"}" draggable="true" data-key="${esc(t.key)}"><div class="top"><div class="info">
+    ${titleRow(t)}${topicRow(t)}
+    <div class="meta">${esc(short(t.cwd))}</div>
+    <div class="meta" style="font-family:inherit">${esc(sub)}</div>${toolBadges(t.tools)}</div>
+    <div class="rowbtn">${act}<button data-t="detail" title="このタブのProject(作ったファイル・動いているページ)を見る">Project</button>${move}</div></div>
+    ${expanded.has(t.key) ? detailHtml(t.key) : ""}</div>`;
+}
+const rank = (t) => (t.pinned ? 0 : 10) + (t.closedAt ? 5 : t.kind === "claude" && t.status === "busy" ? 0 : t.kind === "claude" ? 1 : 2);
+function render() {
+  const q = $("#q").value.trim().toLowerCase();
+  for (const c of CATS) {
+    const all = tabsData.filter((t) => t.category === c.id);
+    $("#c-" + c.id).textContent = all.length;
+    const list = all.filter((t) => match(q, t.title, t.rawTitle, t.cwd, t.running, t.topic, t.lastPrompt))
+      .sort((a, b) => rank(a) - rank(b) || (b.closedAt || 0) - (a.closedAt || 0));
+    $("#p-" + c.id).innerHTML = list.map(card).join("") || `<div class="empty">${q ? "一致するタブがありません。" : c.id === "other" ? "タブがありません。" : "まだタブがありません。「その他」のカードを上のタブへドラッグするか、カードの右の選択から移せます。"}</div>`;
+  }
+}
+function renderToolbar() {
+  const names = Object.keys(toolState);
+  $("#toolbar").innerHTML = names.length ? '<b>ツール</b>' + names.map((n) => { const t = toolState[n]; return `<span class="tool ${t.state}" title="${esc(t.detail)}">${t.state === "ok" ? "✔ " : t.state === "no" ? "! " : "? "}${esc(n)}</span>`; }).join("") + '<small class="lead" style="margin:0 0 0 auto">ログインは Mac 全体のもの。✔=ログイン済み / !=未ログイン / ?=確認不可</small>' : "";
+}
+
+/* ---------- 操作 ---------- */
+async function loadDetail(key) { try { detailData[key] = await api(`/api/tabs/${encodeURIComponent(key)}/detail`); } catch (e) { detailData[key] = { files: [], urls: [], note: "取得できませんでした" }; } }
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-t]"); if (!b) return;
+  const card = b.closest("[data-key]"); const key = card.dataset.key; const t = byKey(key);
+  try {
+    switch (b.dataset.t) {
+      case "restore": b.disabled = true; await api(`/api/tabs/${encodeURIComponent(key)}/restore`, "POST"); toast("新しいタブで復元しました"); break;
+      case "forget": if (!confirm("この記録を削除します(会話や作業のファイルは消えません)。")) return; await api(`/api/tabs/${encodeURIComponent(key)}`, "DELETE"); break;
+      case "rename": startRename(card, t); return;
+      case "pin": await api(`/api/tabs/${encodeURIComponent(key)}/pin`, "POST", { pinned: !(t && t.pinned) }); break;
+      case "focus": await api(`/api/tabs/${encodeURIComponent(key)}/focus`, "POST"); toast("Terminal のタブを手前に出しました"); return;
+      case "detail":
+        if (expanded.has(key)) expanded.delete(key); else { expanded.add(key); detailData[key] = null; render(); await loadDetail(key); }
+        render(); return;
+      case "file": { const r = await api(`/api/tabs/${encodeURIComponent(key)}/open`, "POST", { path: b.dataset.path, reveal: !!b.dataset.reveal }); toast(r.how === "opened" ? "開きました" : "Finder で表示しました"); return; }
+    }
+  } catch (err) { toast(err.message, true); }
+  refreshTabs();
+});
+document.addEventListener("change", (e) => { const s = e.target.closest("select[data-t=move]"); if (s) moveTo(s.closest("[data-key]").dataset.key, s.value); });
+
+/* 日本語入力(IME)の変換中かどうか。変換を確定する Enter を「決定」と取り違えないための判定 */
+let imeOn = false, imeEnd = 0;
+document.addEventListener("compositionstart", () => { imeOn = true; }, true);
+document.addEventListener("compositionend", () => { imeOn = false; imeEnd = Date.now(); }, true);
+const imeBusy = (e) => e.isComposing || imeOn || e.keyCode === 229 || Date.now() - imeEnd < 80;
+
+/* 名前をその場で編集(✎ か、名前のダブルクリック)。Enter で保存 / Esc で取り消し / 空にすると元の名前に戻る */
+function startRename(card, t) {
+  const span = card.querySelector("[data-name]"); if (!span || editing || !t) return;
+  editing = true; card.draggable = false;
+  const input = document.createElement("input");
+  input.className = "namein"; input.value = t.title; input.maxLength = 100; input.setAttribute("aria-label", "名前"); input.placeholder = "元の名前: " + t.rawTitle;
+  span.replaceWith(input); input.focus(); input.select();
+  let done = false;
+  const finish = async (save) => {
+    if (done) return; done = true; editing = false;
+    if (save && input.value.trim() !== t.title) {
+      try { await api(`/api/tabs/${encodeURIComponent(t.key)}/rename`, "POST", { name: input.value }); toast(input.value.trim() ? "名前を変更しました" : "元の名前に戻しました"); } catch (err) { toast(err.message, true); }
+    }
+    refreshTabs();
+  };
+  input.addEventListener("keydown", (e) => {
+    if (imeBusy(e)) return;
+    if (e.key === "Enter") { e.preventDefault(); finish(true); }
+    if (e.key === "Escape") finish(false);
+  });
+  input.addEventListener("blur", () => finish(true));
+}
+document.addEventListener("dblclick", (e) => {
+  const span = e.target.closest("[data-name]"); if (!span) return;
+  const card = span.closest("[data-key]"); startRename(card, byKey(card.dataset.key));
+});
+
+/* ---------- 取得 ---------- */
+async function refreshTabs() {
+  try {
+    const d = await api("/api/tabs");
+    HOME = d.home || "";
+    tabsData = [...d.open, ...d.closed];
+    for (const k of expanded) if (detailData[k] !== undefined) await loadDetail(k);
+    if (!editing && !dragging) render();
+  } catch {}
+}
+async function refreshTools() { try { const l = await api("/api/tabs/tools"); toolState = Object.fromEntries(l.map((x) => [x.id, x])); renderToolbar(); if (!editing && !dragging) render(); } catch {} }
+
+select(CATS.some((c) => c.id === localStorage.getItem("hub.cat")) ? localStorage.getItem("hub.cat") : "other");
+refreshTabs(); refreshTools();
+setInterval(refreshTabs, 5000);
+setInterval(refreshTools, 60000);
+</script>
+</body>
+</html>
