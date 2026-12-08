@@ -1,5 +1,6 @@
 // Terminal.app の全タブを自動で記録し、消えたタブを「復元」できるようにする。
 // 読み取り専用(タブの閉じ・停止は一切しない)。外部送信なし。
+const { classify } = require("./classify");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -84,6 +85,7 @@ async function scan() {
       tabs[info.key] = { ...prev, ...info, tools, topic, lastPrompt, title: keepRaw ? prev.title : scanned || prev.title || "(無題)", lastSeen: now, closedAt: null };
     }
   }
+  for (const t of Object.values(tabs)) if (!t.closedAt && !manualCat(t)) autoOf(t, true);
   for (const [k, t] of Object.entries(tabs)) if (!seen.has(k) && !t.closedAt) t.closedAt = now;
   // 再開済みの会話は「消えたタブ」から外す
   const openIds = new Set(Object.values(tabs).filter((t) => !t.closedAt && t.sessionId).map((t) => t.sessionId));
@@ -103,19 +105,33 @@ async function scan() {
 }
 
 const CATS = ["hp", "app", "other"];
-const catOf = (t) => { const v = (t.sessionId && aliases["cat:sid:" + t.sessionId]) || aliases["cat:key:" + t.key]; return CATS.includes(v) ? v : "other"; };
+// 分類は「手で決めた分類(最優先)」→「自動の分類」→「その他」の順に決まる。
+// 手で決めたものは、「その他」も含めて、自動では上書きしない。
+const manualCat = (t) => { const v = (t.sessionId && aliases["cat:sid:" + t.sessionId]) || aliases["cat:key:" + t.key]; return CATS.includes(v) ? v : null; };
+const autoKey = (t) => (t.sessionId ? "auto:sid:" + t.sessionId : "auto:key:" + t.key);
+// 一度「HP制作」「アプリ制作」と決めた自動の分類は、保存して、固定する(題名が変わっても、勝手に動かない)
+function autoOf(t, save) {
+  const stored = aliases[autoKey(t)];
+  if (stored) { const i = stored.indexOf(":"); const cat = stored.slice(0, i); if (CATS.includes(cat)) return { cat, why: stored.slice(i + 1) }; }
+  const r = classify({ title: t.title, topic: t.topic });
+  if (r.cat !== "other" && save) { aliases[autoKey(t)] = r.cat + ":" + r.why; saveAliases(); }
+  return r;
+}
+const catOf = (t) => manualCat(t) || autoOf(t, false).cat;
+// cat = "hp" | "app" | "other"(手で決める) / "auto"(手で決めた分類を外して、自動に戻す)
 function setCategory(key, cat) {
-  const t = tabs[key]; if (!t || !CATS.includes(cat)) return false;
+  const t = tabs[key]; if (!t || !(CATS.includes(cat) || cat === "auto")) return false;
   const ak = t.sessionId ? "cat:sid:" + t.sessionId : "cat:key:" + key;
-  if (cat === "other") delete aliases[ak]; else aliases[ak] = cat;
-  if (cat === "other") delete aliases["cat:key:" + key];
+  delete aliases["cat:key:" + key]; if (t.sessionId) delete aliases["cat:sid:" + t.sessionId];
+  if (cat === "auto") delete aliases[autoKey(t)]; // 自動に戻すときは、あらためて判断し直す
+  else aliases[ak] = cat;
   saveAliases(); return true;
 }
 const isPinned = (t) => !!((t.sessionId && aliases["pin:sid:" + t.sessionId]) || aliases["pin:key:" + t.key]);
 const withClaude = (t) => (t.kind === "claude" ? { Claude: 1, ...(t.tools || {}) } : t.tools || {});
 const view = () => {
   const all = Object.values(tabs);
-  const strip = (t) => ({ category: catOf(t), topic: t.topic || "", lastPrompt: t.lastPrompt || "", pinned: isPinned(t), key: t.key, title: aliasFor(t) || t.title, rawTitle: t.title, renamed: !!aliasFor(t), kind: t.kind, cwd: t.cwd, sessionId: t.sessionId, status: t.status, statusAt: t.statusAt, running: t.running, tools: withClaude(t), lastSeen: t.lastSeen, closedAt: t.closedAt });
+  const strip = (t) => ({ category: catOf(t), catManual: !!manualCat(t), catAuto: !manualCat(t) && catOf(t) !== "other", catWhy: manualCat(t) ? "" : autoOf(t, false).why, topic: t.topic || "", lastPrompt: t.lastPrompt || "", pinned: isPinned(t), key: t.key, title: aliasFor(t) || t.title, rawTitle: t.title, renamed: !!aliasFor(t), kind: t.kind, cwd: t.cwd, sessionId: t.sessionId, status: t.status, statusAt: t.statusAt, running: t.running, tools: withClaude(t), lastSeen: t.lastSeen, closedAt: t.closedAt });
   return {
     error: lastError,
     home: os.homedir(),
@@ -241,4 +257,4 @@ function start() {
   loop();
 }
 
-module.exports = { start, view, get: (k) => tabs[k], remove: (k) => { delete tabs[k]; save(); }, restoreCommand, rename, setPin, setCategory, focusTab, detail, openPath, toolStatus, titleOf: (t) => aliasFor(t) || t.title };
+module.exports = { _autoOf: autoOf, start, view, get: (k) => tabs[k], remove: (k) => { delete tabs[k]; save(); }, restoreCommand, rename, setPin, setCategory, focusTab, detail, openPath, toolStatus, titleOf: (t) => aliasFor(t) || t.title };

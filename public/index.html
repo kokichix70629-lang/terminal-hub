@@ -53,6 +53,7 @@
   .pill.busy { color:var(--ok); border-color:rgba(62,207,142,.5); background:rgba(62,207,142,.08); }
   .pill.idle { color:var(--acc); border-color:rgba(91,140,255,.4); }
   @keyframes pulse { 50% { opacity:.35; } }
+  .badge.auto { color:#8fb4ff; border-color:#2d3b5e; }
   .badge { font-size:11px; padding:1px 7px; border-radius:99px; border:1px solid var(--line); color:var(--sub); }
   .icon { background:none; border:none; color:var(--sub); padding:0 6px; font-size:14px; line-height:1; border-radius:6px; flex:none; }
   .icon:hover { color:var(--text); background:#232834; }
@@ -158,7 +159,7 @@ $("#q").addEventListener("input", render);
 /* ドラッグでタブを移動 */
 async function moveTo(key, cat) {
   const t = byKey(key); if (!t || t.category === cat) return;
-  try { await api(`/api/tabs/${encodeURIComponent(key)}/category`, "POST", { category: cat }); toast(`「${t.title}」を ${catLabel(cat)} に移しました`); } catch (e) { toast(e.message, true); }
+  try { await api(`/api/tabs/${encodeURIComponent(key)}/category`, "POST", { category: cat }); toast(cat === "auto" ? `「${t.title}」の分類を、自動にまかせました` : `「${t.title}」を ${catLabel(cat)} に移しました`); } catch (e) { toast(e.message, true); }
   refreshTabs();
 }
 document.addEventListener("dragstart", (e) => {
@@ -227,7 +228,7 @@ function titleRow(t) {
   let pill = "";
   if (on) pill = t.kind === "claude" ? `<span class="pill ${busy ? "busy" : "idle"}">${busy ? "作業中" : "待機中"}</span>` : `<span class="pill">シェル</span>`;
   else pill = `<span class="pill">${t.kind === "claude" ? "Claude の会話" : "シェル"}</span>`;
-  return `<div class="title">${net}${pill}<span class="t" data-name title="ダブルクリックで名前を変更">${esc(t.title)}</span><button class="icon edit" data-t="rename" title="名前を変更" aria-label="名前を変更">✎</button>${t.renamed ? '<span class="badge" title="元の名前: ' + esc(t.rawTitle) + '">変更済み</span>' : ""}<button class="icon ${t.pinned ? "on" : ""}" data-t="pin" title="${t.pinned ? "ピン留めを外す" : "ピン留めする"}" aria-label="ピン留め" aria-pressed="${!!t.pinned}">${t.pinned ? "★" : "☆"}</button></div>`;
+  return `<div class="title">${net}${pill}<span class="t" data-name title="ダブルクリックで名前を変更">${esc(t.title)}</span><button class="icon edit" data-t="rename" title="名前を変更" aria-label="名前を変更">✎</button>${t.renamed ? '<span class="badge" title="元の名前: ' + esc(t.rawTitle) + '">変更済み</span>' : ""}${t.catAuto ? '<span class="badge auto" title="自動で分類しました: ' + esc(t.catWhy) + '。別の分類に移すと、その選択が優先されます">自動</span>' : ""}<button class="icon ${t.pinned ? "on" : ""}" data-t="pin" title="${t.pinned ? "ピン留めを外す" : "ピン留めする"}" aria-label="ピン留め" aria-pressed="${!!t.pinned}">${t.pinned ? "★" : "☆"}</button></div>`;
 }
 function topicRow(t) {
   if (!t.topic) return "";
@@ -239,7 +240,7 @@ function card(t) {
   let sub;
   if (on) sub = t.kind === "claude" ? (t.status === "busy" ? "Claude が処理しています" : `Claude が入力を待っています${t.statusAt ? "(" + ago(t.statusAt) + "から)" : ""}`) : (t.running ? "実行中: " + t.running : "コマンド待ち");
   else sub = `${ago(t.closedAt)}に閉じました${t.kind === "claude" ? " · 会話の続きから復元できます" : ""}`;
-  const move = `<select class="move" data-t="move" aria-label="分類を移す" title="分類を移す">${CATS.map((c) => `<option value="${c.id}" ${c.id === t.category ? "selected" : ""}>${c.label}</option>`).join("")}</select>`;
+  const move = `<select class="move" data-t="move" aria-label="分類を移す" title="分類を移す">${CATS.map((c) => `<option value="${c.id}" ${c.id === t.category ? "selected" : ""}>${c.label}</option>`).join("")}${t.catManual ? '<option value="auto">↺ 自動にまかせる</option>' : ""}</select>`;
   const act = on ? '<button class="primary" data-t="focus" title="Terminal のこのタブを手前に出す">表示</button>' : '<button class="primary" data-t="restore">復元</button><button class="danger" data-t="forget">削除</button>';
   return `<div class="card ${on ? "" : "offline"}" draggable="true" data-key="${esc(t.key)}"><div class="top"><div class="info">
     ${titleRow(t)}${topicRow(t)}
