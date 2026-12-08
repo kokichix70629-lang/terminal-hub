@@ -2,5 +2,15 @@
   "name": "terminal-hub",
   "version": "0.1.0",
   "private": true,
-  "scripts": { "start": "node server.js" }
+  "scripts": {
+    "start": "node server.js"
+  },
+  "description": "Terminal.app のタブを自動で記録・分類・復元する、Mac の中だけで動くツール",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "os": [
+    "darwin"
+  ]
 }

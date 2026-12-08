@@ -21,6 +21,7 @@
   .count { font-size:12px; min-width:22px; text-align:center; padding:0 7px; border-radius:99px; background:#262b36; color:var(--sub); font-weight:600; }
   [aria-selected=true] .count { background:var(--acc); color:#fff; }
   .panel { padding-top:18px; } .panel[hidden] { display:none; }
+  .local { color:var(--sub); font-size:12px; border:1px solid var(--line,#2a2f3a); border-radius:99px; padding:2px 10px; white-space:nowrap; }
   .legend { color:var(--sub); font-size:12.5px; margin:18px 0 0; display:flex; flex-wrap:wrap; gap:6px 18px; align-items:center; }
   .legend span { display:inline-flex; align-items:center; gap:7px; }
   button, select { font:inherit; color:var(--text); background:#232834; border:1px solid var(--line); border-radius:8px; padding:7px 14px; cursor:pointer; }
@@ -35,6 +36,7 @@
   /* カード */
   .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 18px; margin-bottom:10px; transition:border-color .15s, opacity .15s; }
   .card[draggable=true] { cursor:grab; } .card.dragging { opacity:.4; }
+  .card.drop-before { box-shadow:0 -4px 0 var(--acc); } .card.drop-after { box-shadow:0 4px 0 var(--acc); }
   .card.offline { background:#13161c; }
   .top { display:flex; gap:14px; align-items:center; }
   .info { flex:1; min-width:0; }
@@ -83,6 +85,7 @@
 <body>
 <header>
   <h1>Terminal Hub</h1>
+  <span class="local" title="記録は、この Mac の ~/.terminal-hub にだけ保存されます。インターネットには送られません。">この Mac の中だけで動いています</span>
   <input id="q" type="search" placeholder="名前・フォルダ・依頼文で絞り込み" aria-label="絞り込み">
 </header>
 
@@ -162,10 +165,45 @@ document.addEventListener("dragstart", (e) => {
   const c = e.target.closest && e.target.closest(".card[draggable=true]"); if (!c) return;
   dragging = true; c.classList.add("dragging"); e.dataTransfer.setData("text/plain", c.dataset.key); e.dataTransfer.effectAllowed = "move";
 });
-document.addEventListener("dragend", () => { dragging = false; document.querySelectorAll(".dragging").forEach((x) => x.classList.remove("dragging")); document.querySelectorAll("[role=tab].drop").forEach((x) => x.classList.remove("drop")); });
+document.addEventListener("dragend", () => { dragging = false; render(); document.querySelectorAll(".dragging").forEach((x) => x.classList.remove("dragging")); document.querySelectorAll("[role=tab].drop").forEach((x) => x.classList.remove("drop")); });
 tl.addEventListener("dragover", (e) => { const b = e.target.closest("[role=tab]"); if (b) { e.preventDefault(); document.querySelectorAll("[role=tab].drop").forEach((x) => x !== b && x.classList.remove("drop")); b.classList.add("drop"); } });
 tl.addEventListener("dragleave", (e) => { const b = e.target.closest("[role=tab]"); if (b && !b.contains(e.relatedTarget)) b.classList.remove("drop"); });
 tl.addEventListener("drop", (e) => { const b = e.target.closest("[role=tab]"); if (!b) return; e.preventDefault(); b.classList.remove("drop"); moveTo(e.dataTransfer.getData("text/plain"), b.id.slice(4)); });
+
+/* ドラッグでカードの順番を入れ替え(同じタブの中。ドラッグ中に、ほかのカードもその場で動く。並びはこのブラウザに保存) */
+const clearMark = () => {};
+function flipMove(panel, mutate) {
+  const cards = [...panel.querySelectorAll(".card")], before = new Map(cards.map((c) => [c, c.getBoundingClientRect().top]));
+  mutate();
+  cards.forEach((c) => {
+    const d = before.get(c) - c.getBoundingClientRect().top; if (!d) return;
+    c.style.transition = "none"; c.style.transform = `translateY(${d}px)`;
+  });
+  panel.offsetHeight;
+  cards.forEach((c) => { if (!c.style.transform) return; c.style.transition = "transform .18s ease"; c.style.transform = ""; setTimeout(() => { c.style.transition = ""; }, 220); });
+}
+document.addEventListener("dragover", (e) => {
+  if (!dragging) return;
+  const panel = e.target.closest && e.target.closest("[role=tabpanel], .panel, [id^=p-]");
+  const drag = document.querySelector(".card.dragging");
+  const c = e.target.closest && e.target.closest(".card");
+  if (!panel || !drag || !drag.parentNode || drag.parentNode !== c?.parentNode) return;
+  e.preventDefault();
+  if (c === drag) return;
+  const r = c.getBoundingClientRect(), after = e.clientY > r.top + r.height / 2;
+  const goesAfter = c.compareDocumentPosition(drag) & Node.DOCUMENT_POSITION_PRECEDING; // drag が c より前にいる
+  if (after && !goesAfter) return;   // すでに c の後ろにいる
+  if (!after && goesAfter) return;   // すでに c の前にいる
+  flipMove(c.parentNode, () => c.parentNode.insertBefore(drag, after ? c.nextSibling : c));
+});
+document.addEventListener("drop", (e) => {
+  if (e.target.closest && e.target.closest("[role=tab]")) return;
+  const drag = document.querySelector(".card.dragging"); if (!drag) return;
+  e.preventDefault(); dragging = false;
+  const keys = [...drag.parentNode.querySelectorAll(".card")].map((x) => x.dataset.key);
+  order = [...keys, ...order.filter((k) => !keys.includes(k))];
+  localStorage.setItem("hub.order", JSON.stringify(order)); render();
+});
 
 /* ---------- カード ---------- */
 const TOOL_ORDER = ["Claude", "GitHub", "Vercel", "Node.js", "GAS", "21st", "Google", "Git", "Python", "Rust", "Codex", "Gmail", "Artifacts", "Expo"];
@@ -210,6 +248,8 @@ function card(t) {
     <div class="rowbtn">${act}<button data-t="detail" title="このタブのProject(作ったファイル・動いているページ)を見る">Project</button>${move}</div></div>
     ${expanded.has(t.key) ? detailHtml(t.key) : ""}</div>`;
 }
+let order = []; try { order = JSON.parse(localStorage.getItem("hub.order") || "[]"); } catch (e) {}
+const ordIdx = (k) => { const i = order.indexOf(k); return i < 0 ? 1e9 : i; };
 const rank = (t) => (t.pinned ? 0 : 10) + (t.closedAt ? 5 : t.kind === "claude" && t.status === "busy" ? 0 : t.kind === "claude" ? 1 : 2);
 function render() {
   const q = $("#q").value.trim().toLowerCase();
@@ -217,7 +257,7 @@ function render() {
     const all = tabsData.filter((t) => t.category === c.id);
     $("#c-" + c.id).textContent = all.length;
     const list = all.filter((t) => match(q, t.title, t.rawTitle, t.cwd, t.running, t.topic, t.lastPrompt))
-      .sort((a, b) => rank(a) - rank(b) || (b.closedAt || 0) - (a.closedAt || 0));
+      .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || ordIdx(a.key) - ordIdx(b.key) || rank(a) - rank(b) || (b.closedAt || 0) - (a.closedAt || 0));
     $("#p-" + c.id).innerHTML = list.map(card).join("") || `<div class="empty">${q ? "一致するタブがありません。" : c.id === "other" ? "タブがありません。" : "まだタブがありません。「その他」のカードを上のタブへドラッグするか、カードの右の選択から移せます。"}</div>`;
   }
 }

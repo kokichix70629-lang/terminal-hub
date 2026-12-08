@@ -20,14 +20,14 @@ const run = (cmd, args) =>
 
 let aliases = {};
 try { aliases = JSON.parse(fs.readFileSync(ALIAS, "utf8")); } catch {}
-const saveAliases = () => { fs.writeFileSync(ALIAS + ".tmp", JSON.stringify(aliases, null, 2)); fs.renameSync(ALIAS + ".tmp", ALIAS); };
+const saveAliases = () => { fs.writeFileSync(ALIAS + ".tmp", JSON.stringify(aliases, null, 2), { mode: 0o600 }); fs.renameSync(ALIAS + ".tmp", ALIAS); };
 const aliasFor = (t) => (t.sessionId && aliases["sid:" + t.sessionId]) || aliases["key:" + t.key] || "";
 const TOOL_RUNNING = [[/\b(npm|node|next|vite|npx|pnpm|yarn)\b/, "Node.js"], [/python/, "Python"], [/cargo|rustc/, "Rust"], [/\bgh\b/, "GitHub"], [/clasp/, "GAS"]];
 let tabs = {};
 let lastError = "";
 try { tabs = JSON.parse(fs.readFileSync(DATA, "utf8")); } catch {}
 const save = () => {
-  fs.writeFileSync(DATA + ".tmp", JSON.stringify(tabs, null, 2));
+  fs.writeFileSync(DATA + ".tmp", JSON.stringify(tabs, null, 2), { mode: 0o600 });
   fs.renameSync(DATA + ".tmp", DATA);
 };
 
@@ -210,12 +210,14 @@ let toolCache = { at: 0, v: [] };
 async function toolStatus() {
   if (Date.now() - toolCache.at < 60000 && toolCache.v.length) return toolCache.v;
   const [gh, vc, node, git] = await Promise.all([runP("gh", ["auth", "status"]), runP("vercel", ["whoami"]), runP("node", ["-v"]), runP("git", ["config", "--get", "user.name"])]);
+  const missing = (r) => r.err && r.err.code === "ENOENT";          // コマンド自体が無い
   const ghUser = (gh.all.match(/account\s+(\S+)/) || [])[1];
   const clasp = fs.existsSync(path.join(os.homedir(), ".clasprc.json"));
+  const hasClaude = fs.existsSync(path.join(os.homedir(), ".claude"));
   const v = [
-    { id: "Claude", state: "ok", detail: "Claude Code を使用中" },
-    { id: "GitHub", state: gh.err ? "no" : "ok", detail: gh.err ? "未ログイン(gh auth login)" : `ログイン済み: ${ghUser || ""}` },
-    { id: "Vercel", state: vc.err ? "no" : "ok", detail: vc.err ? "未ログイン(vercel login)" : `ログイン済み: ${vc.out.trim().split("\n").pop() || ""}` },
+    { id: "Claude", state: hasClaude ? "ok" : "no", detail: hasClaude ? "Claude Code を使用中" : "Claude Code の記録が見つかりません(使っていなければ問題ありません)" },
+    { id: "GitHub", state: missing(gh) ? "no" : gh.err ? "no" : "ok", detail: missing(gh) ? "未導入(gh コマンドがありません)" : gh.err ? "未ログイン(gh auth login)" : `ログイン済み: ${ghUser || ""}` },
+    { id: "Vercel", state: missing(vc) ? "no" : vc.err ? "no" : "ok", detail: missing(vc) ? "未導入(vercel コマンドがありません)" : vc.err ? "未ログイン(vercel login)" : `ログイン済み: ${vc.out.trim().split("\n").pop() || ""}` },
     { id: "Node.js", state: node.err ? "no" : "ok", detail: node.err ? "未導入" : node.out.trim() },
     { id: "GAS", state: clasp ? "ok" : "no", detail: clasp ? "clasp ログイン済み" : "未ログイン(clasp login)" },
     { id: "Git", state: git.out.trim() ? "ok" : "no", detail: git.out.trim() ? `ユーザー名: ${git.out.trim()}` : "ユーザー名が未設定(コミット時に必要)" },

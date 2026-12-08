@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terminal Hub — Terminal のタブを、迷わず管理する</title>
+<meta name="description" content="Terminal.app のタブを自動で記録・分類・復元する、Mac の中だけで動く無料ツール。閉じたタブも戻せます。データは外に出ません。">
+<meta name="color-scheme" content="dark">
+<style>
+  :root { --bg:#0e1014; --card:#171a21; --line:#272c37; --text:#e8eaf0; --sub:#9aa2b4; --acc:#5b8cff; --ok:#3ecf8e; --warn:#f5b84b; --off:#5b6272; }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; background:var(--bg); color:var(--text); line-height:1.75;
+    font:16px/1.75 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",Meiryo,sans-serif; }
+  a { color:var(--acc); }
+  .wrap { max-width:960px; margin:0 auto; padding:0 24px; }
+  :focus-visible { outline:2px solid var(--acc); outline-offset:3px; border-radius:6px; }
+  header.top { display:flex; align-items:center; gap:16px; padding:20px 0; }
+  header.top b { font-size:17px; }
+  header.top nav { margin-left:auto; display:flex; gap:20px; font-size:14px; }
+  header.top nav a { color:var(--sub); text-decoration:none; }
+  header.top nav a:hover { color:var(--text); }
+
+  .hero { padding:56px 0 40px; }
+  .hero h1 { font-size:clamp(28px,5vw,46px); line-height:1.3; margin:0 0 18px; letter-spacing:-.01em; }
+  .hero p.lead { color:var(--sub); font-size:18px; max-width:640px; margin:0 0 28px; }
+  .cta { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+  .btn { display:inline-block; padding:12px 22px; border-radius:10px; font-weight:600; text-decoration:none; border:1px solid var(--line); color:var(--text); background:var(--card); }
+  .btn.primary { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .btn:hover { filter:brightness(1.12); }
+
+  /* 混同を防ぐための、いちばん大事な注意書き */
+  .notice { margin:36px 0 0; padding:18px 22px; border:1px solid #3a4f86; background:#141b2e; border-radius:12px; display:flex; gap:14px; }
+  .notice svg { flex:none; margin-top:3px; }
+  .notice p { margin:0; font-size:15px; }
+  .notice code { background:#0e1220; padding:1px 7px; border-radius:6px; }
+
+  section { padding:56px 0 8px; }
+  h2 { font-size:26px; margin:0 0 8px; }
+  .sub { color:var(--sub); margin:0 0 28px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; }
+  .item { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px 22px; }
+  .item h3 { margin:0 0 6px; font-size:17px; }
+  .item p { margin:0; color:var(--sub); font-size:15px; }
+
+  /* 画面のイメージ(サンプル) */
+  figure { margin:36px 0 0; }
+  .mock { background:#0b0d11; border:1px solid var(--line); border-radius:14px; padding:18px; box-shadow:0 20px 50px rgba(0,0,0,.4); }
+  .mock .tabs { display:flex; gap:2px; border-bottom:1px solid var(--line); margin-bottom:14px; }
+  .mock .tabs span { padding:8px 16px; color:var(--sub); font-size:14px; border-bottom:2px solid transparent; }
+  .mock .tabs span.on { color:var(--text); font-weight:600; border-color:var(--acc); }
+  .mock .tabs i { font-style:normal; font-size:11px; background:#262b36; color:var(--sub); border-radius:99px; padding:0 7px; margin-left:6px; }
+  .mock .tabs span.on i { background:var(--acc); color:#fff; }
+  .card { display:flex; align-items:center; gap:12px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:10px; }
+  .card.off { opacity:.6; }
+  .dot { width:11px; height:11px; border-radius:50%; flex:none; background:var(--ok); box-shadow:0 0 0 3px rgba(62,207,142,.18); }
+  .dot.off { background:transparent; border:2px solid var(--off); box-shadow:none; }
+  .card .t { flex:1; min-width:0; }
+  .card .t b { display:block; font-size:15px; }
+  .card .t small { color:var(--sub); font-size:12.5px; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pill { font-size:12px; padding:1px 10px; border-radius:99px; border:1px solid var(--line); color:var(--sub); white-space:nowrap; }
+  .pill.busy { color:var(--ok); border-color:#245a43; } .pill.idle { color:#7aa2ff; border-color:#2f4380; }
+  .mbtn { font-size:12.5px; border:1px solid var(--line); border-radius:8px; padding:3px 10px; color:var(--text); background:#1d212a; white-space:nowrap; }
+  figcaption { color:var(--sub); font-size:13px; margin-top:10px; text-align:center; }
+
+  pre { background:#0b0d11; border:1px solid var(--line); border-radius:10px; padding:16px 18px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font:14px/1.7 ui-monospace,Menlo,monospace; margin:0; }
+  .code { position:relative; margin:10px 0 22px; }
+  .code button { position:absolute; top:10px; right:10px; font-size:12.5px; padding:4px 12px; border-radius:8px; border:1px solid var(--line); background:#1d212a; color:var(--text); cursor:pointer; }
+  ol.steps { padding-left:22px; margin:0; } ol.steps li { margin-bottom:6px; }
+  .facts { list-style:none; margin:0; padding:0; display:grid; gap:10px; }
+  .facts li { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 18px; font-size:15px; }
+  .facts li b { color:var(--ok); margin-right:6px; }
+  .facts li.no b { color:var(--warn); }
+  footer { margin:72px 0 40px; padding-top:24px; border-top:1px solid var(--line); color:var(--sub); font-size:14px; display:flex; flex-wrap:wrap; gap:8px 24px; }
+  @media (max-width:560px) { header.top nav { display:none; } .card .mbtn { display:none; } }
+  @media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <b>Terminal Hub</b>
+    <nav aria-label="ページ内移動"><a href="#features">できること</a><a href="#install">入れ方</a><a href="#privacy">安全性</a><a href="#limits">できないこと</a></nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <h1>Terminal のタブが増えすぎても、<br>どれが何の作業か迷わない。</h1>
+      <p class="lead">開いているタブを自動で記録して、題名をつけて、分類できます。×で閉じたタブも、一覧から同じ場所に戻せます。あなたの Mac の中だけで動く、無料のツールです。</p>
+      <div class="cta">
+        <a class="btn primary" href="#install">入れ方を見る</a>
+        <a class="btn" href="https://github.com/kokichix70629-lang/terminal-hub">GitHub でソースを見る</a>
+      </div>
+
+      <div class="notice" role="note">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7aa2ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+        <p><b>このページは紹介ページです。</b>アプリも、あなたのデータも、ここにはありません。Terminal Hub は、<b>あなた自身の Mac の中</b>の <code>http://localhost:4777</code> で動きます。他の人が同じ住所を開いても、その人の Mac のアプリが開くだけで、お互いの記録は見えません。</p>
+      </div>
+    </div>
+
+    <section id="features" aria-labelledby="h-f">
+      <h2 id="h-f">できること</h2>
+      <p class="sub">登録の手間はありません。起動しておくだけで、タブを見つけて記録します。</p>
+      <div class="grid">
+        <div class="item"><h3>タブを自動で記録</h3><p>開いている Terminal のタブを、5秒ごとに見つけて一覧にします。手動の保存は要りません。</p></div>
+        <div class="item"><h3>閉じたタブを復元</h3><p>×で閉じても、一覧に残ります。「復元」で、同じフォルダに戻れます。</p></div>
+        <div class="item"><h3>Claude Code の続きから</h3><p>Claude Code のタブは、会話の続きから開き直せます。何の依頼かも、一覧で分かります。</p></div>
+        <div class="item"><h3>分類と並べ替え</h3><p>「HP制作」「アプリ制作」「その他」に分けて、カードをドラッグで移せます。題名も、その場で変えられます。</p></div>
+        <div class="item"><h3>作ったものを確認</h3><p>そのタブが書いたファイルと、動いているページ(localhost)を、ワンクリックで開けます。</p></div>
+        <div class="item"><h3>タブを探せる</h3><p>「表示」を押すと、実際の Terminal のそのタブが手前に出ます。タブが多くても探し回りません。</p></div>
+      </div>
+
+      <figure aria-label="画面のイメージ(サンプル)">
+        <div class="mock" aria-hidden="true">
+          <div class="tabs"><span class="on">HP制作<i>2</i></span><span>アプリ制作<i>1</i></span><span>その他<i>2</i></span></div>
+          <div class="card"><span class="dot"></span><div class="t"><b>ショップサイトのデザイン</b><small>最新: トップページの余白を整えて</small></div><span class="pill busy">作業中</span><span class="mbtn">表示</span><span class="mbtn">Project</span></div>
+          <div class="card"><span class="dot"></span><div class="t"><b>お問い合わせフォーム</b><small>最新: 送信後のメッセージを追加して</small></div><span class="pill idle">待機中</span><span class="mbtn">表示</span><span class="mbtn">Project</span></div>
+          <div class="card off"><span class="dot off"></span><div class="t"><b>ブログの下書き</b><small>閉じています</small></div><span class="pill">閉じた</span><span class="mbtn">復元</span></div>
+        </div>
+        <figcaption>画面のイメージです(サンプルの内容です)。緑の丸は「Terminal で開いている」、空の丸は「閉じている」です。</figcaption>
+      </figure>
+    </section>
+
+    <section id="install" aria-labelledby="h-i">
+      <h2 id="h-i">入れ方</h2>
+      <p class="sub">必要なもの: macOS(標準の Terminal.app)と、Node.js 18 以上。</p>
+      <div class="code"><pre id="c1">git clone https://github.com/kokichix70629-lang/terminal-hub.git ~/terminal-hub
+cd ~/terminal-hub
+./install-autostart.sh</pre><button type="button" data-copy="c1">コピー</button></div>
+      <ol class="steps">
+        <li>Terminal に、上の3行を貼り付けて実行します。</li>
+        <li>最初に、macOS が「Terminal の制御を許可しますか?」と聞きます。「OK」を選びます。</li>
+        <li>ブラウザで <b>http://localhost:4777</b> を開きます。次回から、Mac にログインすると自動で起動します。</li>
+      </ol>
+      <p class="sub" style="margin-top:18px">自動起動を使わないなら、<code>npm start</code> で、必要なときだけ動かせます。やめるときは <code>./uninstall-autostart.sh</code> です。</p>
+    </section>
+
+    <section id="privacy" aria-labelledby="h-p">
+      <h2 id="h-p">安全性</h2>
+      <p class="sub">コードは、すべて公開しています。中身は自分で確かめられます。</p>
+      <ul class="facts">
+        <li><b>✔</b>アカウントも、ログインも、クラウドもありません。記録は、あなたの Mac の <code>~/.terminal-hub</code> にだけ保存されます(自分だけが読める権限です)。</li>
+        <li><b>✔</b>このアプリ自身は、インターネットへ何も送りません。通信は、自分の Mac の中(localhost)だけです。</li>
+        <li><b>✔</b>この Mac からの接続しか受け付けません。他のサイトが、裏から操作することもできません。</li>
+        <li class="no"><b>!</b>記録には、タブの題名、フォルダ名、Claude Code への依頼文が含まれます。依頼文にパスワードなどを書いていた場合は、それも記録に残ります。<code>~/.terminal-hub</code> を消せば、すべて消えます。</li>
+        <li class="no"><b>!</b>画面上部の「ログイン状態」を調べるために、入れている <code>gh</code>・<code>vercel</code> コマンドを実行します。これらは、各サービスに問い合わせることがあります。</li>
+      </ul>
+    </section>
+
+    <section id="limits" aria-labelledby="h-l">
+      <h2 id="h-l">できないこと</h2>
+      <ul class="facts">
+        <li class="no"><b>!</b>実行中の処理は、復元できません。戻せるのは、フォルダと、Claude Code の会話の続きです。<code>npm run dev</code> などは、開き直した後に再実行します。</li>
+        <li class="no"><b>!</b>Terminal.app だけが対象です。iTerm など、他のターミナルは記録できません。</li>
+        <li class="no"><b>!</b>macOS 専用です。</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>
+    <span>Terminal Hub — MIT ライセンス</span>
+    <a href="https://github.com/kokichix70629-lang/terminal-hub">GitHub</a>
+    <span>このページは紹介だけで、利用者のデータは一切保存していません。</span>
+  </footer>
+</div>
+<script>
+document.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", async () => {
+  const t = document.getElementById(b.dataset.copy).textContent;
+  try { await navigator.clipboard.writeText(t); b.textContent = "コピーしました"; } catch { b.textContent = "手動で選んでコピーしてください"; }
+  setTimeout(() => (b.textContent = "コピー"), 1800);
+}));
+</script>
+</body>
+</html>
