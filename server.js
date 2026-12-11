@@ -17,10 +17,7 @@ const PUBLIC_DIR = path.join(__dirname, "public");
 
 // 記録にはフォルダ名や依頼文が含まれる。同じ Mac の他のユーザーから読めないよう、自分だけの権限にする(既存分も直す)。
 fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
-try {
-  fs.chmodSync(DATA_DIR, 0o700);
-  for (const f of fs.readdirSync(DATA_DIR)) fs.chmodSync(path.join(DATA_DIR, f), 0o600);
-} catch {}
+require("./datadir").harden(DATA_DIR);
 const calendarMod = require("./calendar").create({ file: path.join(DATA_DIR, "calendar.json") });
 const launchersMod = require("./launchers");
 const menubar = require("./menubar");
@@ -28,7 +25,9 @@ const heavy = require("./heavy");
 const savecommit = require("./savecommit").create({ resolveDir: (p) => launchers.resolveDir(p) });
 const reportsettings = require("./reportsettings").create({ file: path.join(DATA_DIR, "report-settings.json") });
 const reportmask = require("./reportmask");
+const reportai = require("./reportai");
 const reportfacts = require("./reportfacts").create({ calendar: calendarMod, tabs: () => tabsMod.view(), cmdlogFile: path.join(DATA_DIR, "cmdlog.jsonl") });
+const reports = require("./reports").create({ dir: path.join(DATA_DIR, "reports"), facts: reportfacts, settings: reportsettings, home: os.homedir() });
 const launchers = launchersMod.create({ file: path.join(DATA_DIR, "launchers.json") });
 
 const run = (cmd, args) =>
@@ -158,6 +157,28 @@ const server = http.createServer(async (req, res) => {
           if (parts[2] === "facts" && parts.length === 3 && req.method === "GET") {
             const st = reportsettings.get();
             return json(res, 200, await reportfacts.facts(url.searchParams.get("date") || today(), { gapMin: url.searchParams.get("gap") || st.gapMin, excludeDirs: st.excludeDirs }));
+          }
+          // 日報・週報(作成・取り出し・編集・削除・一覧)。AI へ送るのは、伏せ字と検査のあとの内容だけ
+          if (parts[2] === "status" && parts.length === 3 && req.method === "GET") {
+            const st = reportsettings.get(); const day = today(); let todayRec = null;
+            try { const r = reports.get("daily", day); todayRec = { status: r.status, createdAt: r.createdAt, editedAt: r.editedAt }; } catch {}
+            return json(res, 200, { today: day, daily: todayRec, claudeFound: !!reportai.findClaude(st.claudePath), template: st.template, model: st.model });
+          }
+          if (parts[2] === "list" && parts.length === 3 && req.method === "GET") return json(res, 200, { items: reports.list({ q: url.searchParams.get("q") || "", limit: url.searchParams.get("limit") || 60 }) });
+          if (parts[2] === "generate" && parts.length === 3 && req.method === "POST") {
+            let b; try { b = await readBody(req); } catch { return json(res, 400, { error: "JSON の形が、正しくありません" }); }
+            const kind = b.kind === "weekly" ? "weekly" : "daily";
+            const opt = { template: b.template, force: b.force === true };
+            return json(res, 200, kind === "weekly" ? await reports.weekly(b.date || today(), opt) : await reports.daily(b.date || today(), opt));
+          }
+          if (parts[2] === "item" && parts.length === 3) {
+            const kind = url.searchParams.get("kind") === "weekly" ? "weekly" : "daily", date = url.searchParams.get("date") || "";
+            if (req.method === "GET") return json(res, 200, reports.get(kind, date));
+            if (req.method === "DELETE") return json(res, 200, reports.remove(kind, date));
+            if (req.method === "PUT") {
+              let b; try { b = await readBody(req); } catch { return json(res, 400, { error: "JSON の形が、正しくありません" }); }
+              return json(res, 200, reports.edit(kind, date, b.text));
+            }
           }
           // AI へ送る内容(伏せ字のあと)と、最後の検査の結果。送る前に、中身を見られるようにする
           if (parts[2] === "payload" && parts.length === 3 && req.method === "GET") {

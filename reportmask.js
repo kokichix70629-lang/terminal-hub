@@ -81,7 +81,7 @@ function buildPayload(facts, settings = {}, { home } = {}) {
     };
   });
   const ev = (e) => ({ id: String(e.id), title: sendEventTitles ? m(e.title) : "予定", start: e.start, end: e.end, allDay: !!e.allDay });
-  const tomorrow = facts.tomorrow ? { events: (facts.tomorrow.events || []).map(ev), repos: (facts.tomorrow.repos || []).map((r) => ({ project: m(r.project), unsaved: r.unsaved | 0, unpushed: r.unpushed | 0 })) } : null;
+  const tomorrow = facts.tomorrow ? { events: (facts.tomorrow.events || []).map(ev), repos: (facts.tomorrow.repos || []).map((r, i) => ({ id: "u" + (i + 1), project: m(r.project), unsaved: r.unsaved | 0, unpushed: r.unpushed | 0 })) } : null;
   const payload = { date: facts.date, gapMin: facts.gapMin, empty: !!facts.empty, totals: { ...facts.totals }, projects, events: (facts.events || []).map(ev), tomorrow };
   const total = Object.values(byKind).reduce((a, b) => a + b, 0);
   return { payload, masked: { total, byKind }, guard: guard(payload, { home }) };
