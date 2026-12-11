@@ -1,6 +1,7 @@
 // Terminal.app の全タブを自動で記録し、消えたタブを「復元」できるようにする。
 // 読み取り専用(タブの閉じ・停止は一切しない)。外部送信なし。
-const { classify } = require("./classify");
+const { classify, isBuiltin } = require("./classify");
+const learner = require("./learn").create(process.env.TERMINAL_HUB_LEARNED || undefined);
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -109,12 +110,22 @@ const CATS = ["hp", "app", "other"];
 // 手で決めたものは、「その他」も含めて、自動では上書きしない。
 const manualCat = (t) => { const v = (t.sessionId && aliases["cat:sid:" + t.sessionId]) || aliases["cat:key:" + t.key]; return CATS.includes(v) ? v : null; };
 const autoKey = (t) => (t.sessionId ? "auto:sid:" + t.sessionId : "auto:key:" + t.key);
-// 一度「HP制作」「アプリ制作」と決めた自動の分類は、保存して、固定する(題名が変わっても、勝手に動かない)
+// 自動の分類は、保存して固定する(Claude が題名を書き換えても、タブが勝手に動かないように)。
+// ただし、判断の元になった「最初の依頼文」が変わったとき(読み取れていなかったタブで、あとから読めたときなど)は、
+// 少ない情報で決めた古い判断を引きずらないよう、一度だけ判断し直す。保存の形: "分類:理由#依頼文の印"
+const sigOf = (topic) => require("crypto").createHash("md5").update(String(topic || "")).digest("hex").slice(0, 8);
+function parseAuto(stored) {
+  if (!stored) return null;
+  const h = stored.lastIndexOf("#"), body = h >= 0 ? stored.slice(0, h) : stored, sig = h >= 0 ? stored.slice(h + 1) : null;
+  const i = body.indexOf(":"), cat = body.slice(0, i);
+  return CATS.includes(cat) ? { cat, why: body.slice(i + 1), sig } : null;
+}
 function autoOf(t, save) {
-  const stored = aliases[autoKey(t)];
-  if (stored) { const i = stored.indexOf(":"); const cat = stored.slice(0, i); if (CATS.includes(cat)) return { cat, why: stored.slice(i + 1) }; }
-  const r = classify({ title: t.title, topic: t.topic });
-  if (r.cat !== "other" && save) { aliases[autoKey(t)] = r.cat + ":" + r.why; saveAliases(); }
+  const key = autoKey(t), sig = sigOf(t.topic), kept = parseAuto(aliases[key]);
+  if (kept && kept.sig === sig) return { cat: kept.cat, why: kept.why };
+  const r = classify({ title: t.title, topic: t.topic }, learner.score(t.title, t.topic));
+  if (r.cat === "other") return kept ? { cat: kept.cat, why: kept.why } : r; // 自信がないときは、前の判断をそのまま使う
+  if (save) { aliases[key] = r.cat + ":" + r.why + "#" + sig; saveAliases(); }
   return r;
 }
 const catOf = (t) => manualCat(t) || autoOf(t, false).cat;
@@ -125,6 +136,8 @@ function setCategory(key, cat) {
   delete aliases["cat:key:" + key]; if (t.sessionId) delete aliases["cat:sid:" + t.sessionId];
   if (cat === "auto") delete aliases[autoKey(t)]; // 自動に戻すときは、あらためて判断し直す
   else aliases[ak] = cat;
+  // 手で「HP制作」「アプリ制作」に移したときだけ、言葉を覚える。それ以外(その他・自動に戻す)は、そのタブの分を忘れる
+  learner.learn(t.sessionId || key, cat, t.title, t.topic, isBuiltin);
   saveAliases(); return true;
 }
 const isPinned = (t) => !!((t.sessionId && aliases["pin:sid:" + t.sessionId]) || aliases["pin:key:" + t.key]);

@@ -5,9 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Terminal Hub</title>
 <style>
-  :root { --bg:#0e1014; --card:#171a21; --line:#272c37; --text:#e8eaf0; --sub:#8b93a5; --acc:#5b8cff; --ok:#3ecf8e; --off:#5b6272; --danger:#ff6b6b; --warn:#f5b84b; }
+  :root { --bg:#0a0c10; --card:#11141a; --line:#1f242d; --line2:#2b323e; --text:#e9edf2; --sub:#9aa4b2; --faint:#8591a1; --acc:#3ddc97; --ok:#3ddc97; --off:#5b6272; --danger:#ff7b7b; --warn:#f2b84b;
+    --accent-soft:rgba(61,220,151,.12); --accent-line:rgba(61,220,151,.4); --glow:rgba(61,220,151,.38); --edge:rgba(255,255,255,.085); --glass:linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.014)); --tick:rgba(255,255,255,.16); }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 -apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif; -webkit-font-smoothing:antialiased; }
   header { display:flex; align-items:center; gap:16px; padding:16px 28px; }
   h1 { font-size:18px; margin:0; white-space:nowrap; }
   #q { max-width:320px; margin-left:auto; }
@@ -20,8 +21,11 @@
   [role=tab].drop { background:rgba(91,140,255,.18); color:var(--text); outline:2px dashed var(--acc); outline-offset:-4px; }
   .count { font-size:12px; min-width:22px; text-align:center; padding:0 7px; border-radius:99px; background:#262b36; color:var(--sub); font-weight:600; }
   [aria-selected=true] .count { background:var(--acc); color:#fff; }
+  [role=tab].nohit { opacity:.45; }
+  .empty small { display:inline-block; margin-top:8px; }
   .panel { padding-top:18px; } .panel[hidden] { display:none; }
   .local { color:var(--sub); font-size:12px; border:1px solid var(--line,#2a2f3a); border-radius:99px; padding:2px 10px; white-space:nowrap; }
+  a.homelink { text-decoration:none; color:var(--sub); } a.homelink:hover { color:var(--text); border-color:var(--acc); }
   .legend { color:var(--sub); font-size:12.5px; margin:18px 0 0; display:flex; flex-wrap:wrap; gap:6px 18px; align-items:center; }
   .legend span { display:inline-flex; align-items:center; gap:7px; }
   button, select { font:inherit; color:var(--text); background:#232834; border:1px solid var(--line); border-radius:8px; padding:7px 14px; cursor:pointer; }
@@ -30,6 +34,7 @@
   button:focus-visible, input:focus-visible, select:focus-visible, [role=tab]:focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
   button.primary { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
   button.danger:hover:not(:disabled) { border-color:var(--danger); color:var(--danger); }
+  button.danger.armed { border-color:var(--danger); color:#fff; background:var(--danger); font-weight:600; }
   button.mini { padding:2px 8px; font-size:12px; }
   select.move { padding:6px 10px; font-size:13px; }
   input { width:100%; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:9px 12px; font:inherit; }
@@ -81,13 +86,102 @@
   #toast.show { opacity:1; } #toast.err { border-color:var(--danger); }
   @media (max-width:640px) { header { flex-wrap:wrap; } [role=tablist] { padding:0 12px; overflow-x:auto; } [role=tab] { padding:12px; white-space:nowrap; } .top { flex-direction:column; align-items:stretch; } #q { max-width:none; } }
   @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
+
+  /* ==== ホームと同じデザインに、そろえる(配色・ガラスのパネル・光の縁・HUD の四隅・ボタン・入力欄)。動きは、そのまま ==== */
+  html { background:var(--bg); }
+  body { background:radial-gradient(1100px 460px at 86% -160px, rgba(61,220,151,.12), transparent 70%), radial-gradient(900px 520px at -8% 8%, rgba(90,140,255,.075), transparent 70%), var(--bg); min-height:100vh; }
+  body::before { content:""; position:fixed; inset:0; pointer-events:none; z-index:0; background-image:linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px); background-size:52px 52px; -webkit-mask-image:radial-gradient(ellipse 70% 46% at 50% 0%, #000, transparent 80%); mask-image:radial-gradient(ellipse 70% 46% at 50% 0%, #000, transparent 80%); }
+  header, [role=tablist], .wrap { position:relative; z-index:1; }
+  :focus-visible { outline:2px solid var(--acc); outline-offset:2px; border-radius:6px; }
+  ::selection { background:rgba(61,220,151,.28); color:#fff; }
+  * { scrollbar-width:thin; scrollbar-color:#2b323e transparent; }
+  svg { display:block; }
+
+  /* 上の帯(ホームと同じ並び・光の線) */
+  header { --pad:max(28px, calc((100% - 1184px) / 2)); padding:20px var(--pad) 18px; gap:18px; position:relative; background:rgba(10,12,16,.0); }
+  header::after { content:""; position:absolute; left:var(--pad); right:var(--pad); bottom:0; height:1px; background:linear-gradient(90deg, rgba(61,220,151,.5), rgba(255,255,255,.08) 28%, rgba(255,255,255,.04) 72%, transparent); }
+  header::before { content:""; position:absolute; bottom:-1px; left:var(--pad); right:var(--pad); height:3px; background:linear-gradient(90deg, transparent, var(--acc), transparent) no-repeat; background-size:90px 3px; opacity:.9; animation:beam 6s linear infinite; pointer-events:none; }
+  @keyframes beam { from { background-position:-90px 0; } to { background-position:calc(100% + 90px) 0; } }
+  .brand { display:flex; align-items:center; gap:10px; font-size:16px; font-weight:650; letter-spacing:.06em; white-space:nowrap; }
+  .brand svg { filter:drop-shadow(0 0 7px rgba(61,220,151,.45)); }
+  .search { flex:1; max-width:460px; margin-left:12px; position:relative; display:block; }
+  .search > svg { position:absolute; left:13px; top:50%; transform:translateY(-50%); color:var(--faint); pointer-events:none; }
+  .search input { height:40px; padding:0 40px 0 38px; background:rgba(255,255,255,.035); border:1px solid var(--edge); border-radius:10px; transition:border-color .15s, box-shadow .15s; }
+  .search input::placeholder { color:var(--faint); }
+  .search input:hover { border-color:var(--line2); }
+  .search input:focus { outline:none; border-color:var(--accent-line); box-shadow:0 0 0 3px var(--accent-soft), 0 0 26px -8px var(--glow); }
+  .search kbd { position:absolute; right:10px; top:50%; transform:translateY(-50%); font:11.5px -apple-system,"Hiragino Sans",sans-serif; color:var(--faint); border:1px solid var(--line2); border-radius:5px; padding:0 6px; line-height:18px; pointer-events:none; }
+  #q { max-width:none; margin-left:0; }
+  .right { margin-left:auto; display:flex; align-items:center; gap:12px; }
+  .local { display:inline-flex; align-items:center; gap:7px; height:26px; padding:0 11px; font-size:12px; color:var(--sub); border:1px solid var(--edge); border-radius:99px; background:rgba(255,255,255,.03); white-space:nowrap; }
+  .local i { width:7px; height:7px; border-radius:50%; background:var(--acc); box-shadow:0 0 8px var(--acc); }
+  a.btn, a.homelink { display:inline-flex; align-items:center; gap:6px; height:36px; padding:0 14px; border:1px solid var(--edge); border-radius:9px; color:var(--text); background:rgba(255,255,255,.03); text-decoration:none; transition:background .18s, border-color .18s, box-shadow .18s; }
+  a.btn:hover, a.homelink:hover { background:var(--hover,#1b2028); border-color:var(--accent-line); color:var(--text); box-shadow:0 0 0 3px var(--accent-soft), 0 0 18px -6px var(--glow); }
+
+  /* 分類のタブ */
+  [role=tablist] { --pad:max(28px, calc((100% - 1184px) / 2)); padding:0 var(--pad); border-top:0; border-bottom:1px solid var(--edge); background:rgba(10,12,16,.72); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); gap:6px; }
+  [role=tab] { padding:13px 18px; font-size:14px; letter-spacing:.04em; border-bottom-width:2px; transition:color .15s, background .15s; }
+  [role=tab][aria-selected=true] { border-bottom-color:var(--acc); box-shadow:0 10px 18px -14px var(--glow); }
+  [role=tab].drop { background:var(--accent-soft); outline:2px dashed var(--accent-line); }
+  .count { display:inline-grid; place-items:center; min-width:22px; height:20px; padding:0 6px; border:1px solid var(--line2); background:transparent; color:var(--sub); font-size:11.5px; font-weight:500; font-variant-numeric:tabular-nums; }
+  [aria-selected=true] .count { background:var(--accent-soft); border-color:var(--accent-line); color:var(--acc); }
+  .wrap { max-width:1240px; padding:0 28px 80px; }
+  .panel { padding-top:20px; }
+
+  /* ボタン・選択・入力(ホームと同じ質感) */
+  button, select { background:rgba(255,255,255,.03); border:1px solid var(--edge); border-radius:9px; padding:7px 14px; transition:background .18s, border-color .18s, box-shadow .18s, transform .12s; }
+  button:hover:not(:disabled), select:hover { background:var(--hover,#1b2028); border-color:var(--accent-line); box-shadow:0 0 0 3px var(--accent-soft), 0 0 18px -6px var(--glow); }
+  button:active:not(:disabled) { transform:translateY(1px) scale(.985); }
+  button:focus-visible, input:focus-visible, select:focus-visible, [role=tab]:focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
+  button.primary { background:var(--acc); border-color:var(--acc); color:#06150e; font-weight:650; box-shadow:0 0 20px -6px var(--glow); }
+  button.primary:hover:not(:disabled) { background:var(--acc); filter:brightness(1.1); }
+  button.danger.armed { color:#1a0707; }
+  input { background:rgba(255,255,255,.035); border:1px solid var(--edge); }
+  .icon { background:none; border:0; box-shadow:none; }
+  .icon:hover { background:rgba(255,255,255,.08); box-shadow:none; }
+
+  /* カード: ガラスのパネル・上の光の線・HUD の四隅。作業中は、左に、ミントの線 */
+  .card, .toolbar { position:relative; border-color:var(--edge); border-radius:16px;
+    background:
+      linear-gradient(var(--tick),var(--tick)) 7px 7px/9px 1px no-repeat, linear-gradient(var(--tick),var(--tick)) 7px 7px/1px 9px no-repeat,
+      linear-gradient(var(--tick),var(--tick)) calc(100% - 7px) 7px/9px 1px no-repeat, linear-gradient(var(--tick),var(--tick)) calc(100% - 7px) 7px/1px 9px no-repeat,
+      linear-gradient(var(--tick),var(--tick)) 7px calc(100% - 7px)/9px 1px no-repeat, linear-gradient(var(--tick),var(--tick)) 7px calc(100% - 7px)/1px 9px no-repeat,
+      linear-gradient(var(--tick),var(--tick)) calc(100% - 7px) calc(100% - 7px)/9px 1px no-repeat, linear-gradient(var(--tick),var(--tick)) calc(100% - 7px) calc(100% - 7px)/1px 9px no-repeat,
+      var(--glass), rgba(13,16,22,.72);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 18px 40px -26px rgba(0,0,0,.9); -webkit-backdrop-filter:blur(14px) saturate(1.2); backdrop-filter:blur(14px) saturate(1.2); }
+  .card::before, .toolbar::before { content:""; position:absolute; left:18px; right:18px; top:0; height:1px; background:linear-gradient(90deg, transparent, rgba(61,220,151,.55), transparent); opacity:.55; pointer-events:none; }
+  .card { padding:15px 20px; margin-bottom:12px; }
+  .card.offline { background:var(--glass), rgba(10,12,16,.6); }
+  .card.offline > * { opacity:.92; }
+  .card:has(.net.busy) { background:linear-gradient(90deg, rgba(61,220,151,.10), transparent 60%), var(--glass), rgba(13,16,22,.72); --tick:rgba(61,220,151,.55); }
+  .card:has(.net.busy)::after { content:""; position:absolute; left:0; top:14px; bottom:14px; width:3px; border-radius:3px; background:var(--acc); box-shadow:0 0 12px var(--glow); }
+  .card.drop-before { box-shadow:0 -4px 0 var(--acc); } .card.drop-after { box-shadow:0 4px 0 var(--acc); }
+  .title { font-size:15.5px; letter-spacing:.01em; }
+  .net.on { box-shadow:0 0 0 3px var(--accent-soft), 0 0 10px var(--acc); }
+  .pill { border-color:var(--line2); }
+  .pill.busy { color:var(--acc); border-color:var(--accent-line); background:var(--accent-soft); }
+  .pill.idle { color:var(--sub); border-color:var(--line2); background:transparent; }
+  .badge.auto { color:var(--sub); border-color:var(--line2); }
+  .tool.ok { border-color:var(--accent-line); } 
+  .urls a { border-color:var(--accent-line); background:var(--accent-soft); }
+  .detail { border-top-color:var(--line2); }
+  .toolbar { margin-top:24px; padding:12px 16px; }
+  .legend { color:var(--faint); }
+  #toast { background:var(--card); border-color:var(--line2); }
+  .rowbtn button, .rowbtn select { height:36px; }
+  .badge { white-space:nowrap; flex:none; }
+  @media (max-width:820px) { .title { flex-wrap:wrap; row-gap:4px; } .title span.t { white-space:normal; overflow:visible; min-width:0; overflow-wrap:anywhere; } }   /* 狭い幅では、題名を、折り返して、全部見せる */
+  @media (max-width:820px) { .card { padding:14px 14px; } .search { order:3; max-width:none; flex-basis:100%; margin:0; } header { flex-wrap:wrap; } .right { margin-left:auto; } }
 </style>
 </head>
 <body>
 <header>
-  <h1>Terminal Hub</h1>
-  <span class="local" title="記録は、この Mac の ~/.terminal-hub にだけ保存されます。インターネットには送られません。">この Mac の中だけで動いています</span>
-  <input id="q" type="search" placeholder="名前・フォルダ・依頼文で絞り込み" aria-label="絞り込み">
+  <h1 class="brand"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0d1014" stroke="#2b323e"/><path d="M6 22 L12 14 L17 19 L26 8" fill="none" stroke="#3ddc97" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 8 H26 V14" fill="none" stroke="#3ddc97" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Terminal Hub</h1>
+  <label class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="名前・フォルダ・依頼文・ツールで絞り込み" aria-label="絞り込み" autocomplete="off"><kbd>/</kbd></label>
+  <div class="right">
+    <span class="local" title="記録は、この Mac の ~/.terminal-hub にだけ保存されます。インターネットには送られません。"><i></i>この Mac の中だけ</span>
+    <a class="btn homelink" href="/home" title="ホーム画面を開きます"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></svg>ホーム</a>
+  </div>
 </header>
 
 <div role="tablist" aria-label="分類">
@@ -116,6 +210,8 @@ let HOME = "";
 const short = (p) => (HOME && (p || "").startsWith(HOME) ? "~" + p.slice(HOME.length) : p || "");
 const CATS = [{ id: "hp", label: "HP制作" }, { id: "app", label: "アプリ制作" }, { id: "other", label: "その他" }];
 const catLabel = (id) => (CATS.find((c) => c.id === id) || CATS[2]).label;
+let armed = null;
+const isArmed = (k) => !!armed && armed.key === k && Date.now() < armed.until;
 let tabsData = [], toolState = {}, expanded = new Set(), detailData = {}, cur = "other", editing = false, dragging = false;
 
 async function api(path, method = "GET", body) {
@@ -154,7 +250,18 @@ tl.addEventListener("keydown", (e) => {
   if (e.key === "ArrowRight") select(CATS[(i + 1) % 3].id, true);
   if (e.key === "ArrowLeft") select(CATS[(i + 2) % 3].id, true);
 });
-$("#q").addEventListener("input", render);
+$("#q").addEventListener("input", () => {
+  render();
+  const q = $("#q").value.trim().toLowerCase();
+  if (!q) return;
+  const hits = (id) => tabsData.some((t) => t.category === id && match(q, ...hay(t)));
+  if (!hits(cur)) { const next = CATS.find((c) => hits(c.id)); if (next) { select(next.id); render(); } }
+});
+document.addEventListener("keydown", (e) => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target.tagName || "")) || e.target.isContentEditable;
+  if (e.key === "/" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); $("#q").focus(); $("#q").select(); }
+  else if (e.key === "Escape" && e.target === $("#q") && !e.isComposing) { if ($("#q").value) { $("#q").value = ""; render(); } else $("#q").blur(); }
+});
 
 /* ドラッグでタブを移動 */
 async function moveTo(key, cat) {
@@ -241,7 +348,7 @@ function card(t) {
   if (on) sub = t.kind === "claude" ? (t.status === "busy" ? "Claude が処理しています" : `Claude が入力を待っています${t.statusAt ? "(" + ago(t.statusAt) + "から)" : ""}`) : (t.running ? "実行中: " + t.running : "コマンド待ち");
   else sub = `${ago(t.closedAt)}に閉じました${t.kind === "claude" ? " · 会話の続きから復元できます" : ""}`;
   const move = `<select class="move" data-t="move" aria-label="分類を移す" title="分類を移す">${CATS.map((c) => `<option value="${c.id}" ${c.id === t.category ? "selected" : ""}>${c.label}</option>`).join("")}${t.catManual ? '<option value="auto">↺ 自動にまかせる</option>' : ""}</select>`;
-  const act = on ? '<button class="primary" data-t="focus" title="Terminal のこのタブを手前に出す">表示</button>' : '<button class="primary" data-t="restore">復元</button><button class="danger" data-t="forget">削除</button>';
+  const act = on ? '<button class="primary" data-t="focus" title="Terminal のこのタブを手前に出す">表示</button>' : '<button class="primary" data-t="restore">復元</button><button class="danger' + (isArmed(t.key) ? " armed" : "") + '" data-t="forget">' + (isArmed(t.key) ? "本当に削除" : "削除") + '</button>';
   return `<div class="card ${on ? "" : "offline"}" draggable="true" data-key="${esc(t.key)}"><div class="top"><div class="info">
     ${titleRow(t)}${topicRow(t)}
     <div class="meta">${esc(short(t.cwd))}</div>
@@ -252,14 +359,19 @@ function card(t) {
 let order = []; try { order = JSON.parse(localStorage.getItem("hub.order") || "[]"); } catch (e) {}
 const ordIdx = (k) => { const i = order.indexOf(k); return i < 0 ? 1e9 : i; };
 const rank = (t) => (t.pinned ? 0 : 10) + (t.closedAt ? 5 : t.kind === "claude" && t.status === "busy" ? 0 : t.kind === "claude" ? 1 : 2);
+const hay = (t) => [t.title, t.rawTitle, t.cwd, t.running, t.topic, t.lastPrompt, catLabel(t.category), ...Object.keys(t.tools || {})];
 function render() {
   const q = $("#q").value.trim().toLowerCase();
   for (const c of CATS) {
     const all = tabsData.filter((t) => t.category === c.id);
-    $("#c-" + c.id).textContent = all.length;
-    const list = all.filter((t) => match(q, t.title, t.rawTitle, t.cwd, t.running, t.topic, t.lastPrompt))
+    const list = all.filter((t) => match(q, ...hay(t)))
       .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || ordIdx(a.key) - ordIdx(b.key) || rank(a) - rank(b) || (b.closedAt || 0) - (a.closedAt || 0));
-    $("#p-" + c.id).innerHTML = list.map(card).join("") || `<div class="empty">${q ? "一致するタブがありません。" : c.id === "other" ? "タブがありません。" : "まだタブがありません。「その他」のカードを上のタブへドラッグするか、カードの右の選択から移せます。"}</div>`;
+    // 検索中は、件数を「一致した数」にして、どの欄に何件あるかを見せる
+    $("#c-" + c.id).textContent = q ? list.length : all.length;
+    $("#tab-" + c.id).classList.toggle("nohit", !!q && !list.length);
+    const others = q ? CATS.filter((o) => o.id !== c.id).map((o) => [o, tabsData.filter((t) => t.category === o.id && match(q, ...hay(t))).length]).filter(([, n]) => n) : [];
+    const hint = others.length ? `<br><small>ほかの欄に: ${others.map(([o, n]) => `${esc(o.label)} ${n}件`).join(" / ")}</small>` : "";
+    $("#p-" + c.id).innerHTML = list.map(card).join("") || `<div class="empty">${q ? "この欄には、一致するタブがありません。" + hint : c.id === "other" ? "タブがありません。" : "まだタブがありません。「その他」のカードを上のタブへドラッグするか、カードの右の選択から移せます。"}</div>`;
   }
 }
 function renderToolbar() {
@@ -275,7 +387,9 @@ document.addEventListener("click", async (e) => {
   try {
     switch (b.dataset.t) {
       case "restore": b.disabled = true; await api(`/api/tabs/${encodeURIComponent(key)}/restore`, "POST"); toast("新しいタブで復元しました"); break;
-      case "forget": if (!confirm("この記録を削除します(会話や作業のファイルは消えません)。")) return; await api(`/api/tabs/${encodeURIComponent(key)}`, "DELETE"); break;
+      case "forget":   // アプリの窓(WebKit)では、確認の窓(confirm)が出ないため、「もう一度押すと削除」の2段階にする
+        if (!isArmed(key)) { armed = { key, until: Date.now() + 4000 }; render(); setTimeout(render, 4100); toast("もう一度押すと、この記録を削除します(会話や作業のファイルは消えません)"); return; }
+        armed = null; await api(`/api/tabs/${encodeURIComponent(key)}`, "DELETE"); toast("記録を削除しました"); break;
       case "rename": startRename(card, t); return;
       case "pin": await api(`/api/tabs/${encodeURIComponent(key)}/pin`, "POST", { pinned: !(t && t.pinned) }); break;
       case "focus": await api(`/api/tabs/${encodeURIComponent(key)}/focus`, "POST"); toast("Terminal のタブを手前に出しました"); return;
@@ -330,11 +444,20 @@ async function refreshTabs() {
     tabsData = [...d.open, ...d.closed];
     for (const k of expanded) if (detailData[k] !== undefined) await loadDetail(k);
     if (!editing && !dragging) render();
+    if (!refreshTabs.jumped) {   // ホーム画面から ?q= で来たとき、一致のある欄へ、一度だけ移る
+      refreshTabs.jumped = true;
+      const q = $("#q").value.trim().toLowerCase();
+      const hits = (id) => tabsData.some((t) => t.category === id && match(q, ...hay(t)));
+      if (q && !hits(cur)) { const next = CATS.find((c) => hits(c.id)); if (next) { select(next.id); render(); } }
+    }
   } catch {}
 }
 async function refreshTools() { try { const l = await api("/api/tabs/tools"); toolState = Object.fromEntries(l.map((x) => [x.id, x])); renderToolbar(); if (!editing && !dragging) render(); } catch {} }
 
-select(CATS.some((c) => c.id === localStorage.getItem("hub.cat")) ? localStorage.getItem("hub.cat") : "other");
+const params = new URLSearchParams(location.search);   // ホーム画面から来たとき: ?cat=hp / ?q=言葉
+const wantCat = params.get("cat");
+select(CATS.some((c) => c.id === wantCat) ? wantCat : CATS.some((c) => c.id === localStorage.getItem("hub.cat")) ? localStorage.getItem("hub.cat") : "other");
+if (params.get("q")) $("#q").value = params.get("q").slice(0, 200);
 refreshTabs(); refreshTools();
 setInterval(refreshTabs, 5000);
 setInterval(refreshTools, 60000);

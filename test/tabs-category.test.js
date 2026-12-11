@@ -61,3 +61,26 @@ test("手で移すと、手の選択が優先され、自動の印は消える",
   assert.strictEqual(by("t1:1").category, "app"); assert.strictEqual(by("t1:1").catAuto, false);
 });
 test.after(() => fs.rmSync(home, { recursive: true, force: true }));
+
+// ---- 早い段階の判断が、あとで入ってきた情報を邪魔しない(2026-12 の不具合) ----
+const TOPIC_HP = "HP制作をしたいから21stなど高度な技術にも対応できるツールもログインした状態で待機して";
+const tab9 = (over = {}) => ({ key: "t9:9", sessionId: "s9", kind: "claude", title: "✳ 21st対応のHP制作ツール", topic: TOPIC_HP, ...over });
+const aliasFile = path.join(home, ".terminal-hub", "aliases.json");
+const stored = () => JSON.parse(fs.readFileSync(aliasFile, "utf8"))["auto:sid:s9"];
+
+test("古い判断(依頼文の印なし)は、依頼文が読めたとき、判断し直す", () => {
+  const a = JSON.parse(fs.readFileSync(aliasFile, "utf8"));
+  a["auto:sid:s9"] = "app:「アプリ」を含むため";                 // 以前の版が、少ない情報で保存した判断
+  fs.writeFileSync(aliasFile, JSON.stringify(a));
+  assert.strictEqual(tabs._autoOf(tab9(), true).cat, "hp");
+  assert.ok(stored().startsWith("hp:") && stored().includes("#"), "印つきで保存し直される");
+});
+test("同じ依頼文のままなら、題名が変わっても動かない(固定)", () => {
+  assert.strictEqual(tabs._autoOf(tab9({ title: "⠂ アプリの設定を直す" }), true).cat, "hp");
+});
+test("依頼文が読めない間は、前の判断を残す", () => {
+  assert.strictEqual(tabs._autoOf(tab9({ topic: "" }), true).cat, "hp");
+});
+test("依頼文が別の内容に変わったときは、判断し直す", () => {
+  assert.strictEqual(tabs._autoOf(tab9({ topic: "管理ツールアプリを作りたい。デーモンも作る" }), true).cat, "app");
+});

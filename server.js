@@ -7,6 +7,10 @@ const path = require("path");
 const { execFile } = require("child_process");
 
 const tabsMod = require("./tabs");
+const systemMod = require("./system");
+const recoverMod = require("./recover");
+const serversMod = require("./servers");
+const notifier = require("./notify").create();
 const PORT = Number(process.env.PORT) || 4777;
 const DATA_DIR = path.join(os.homedir(), ".terminal-hub");
 const PUBLIC_DIR = path.join(__dirname, "public");
@@ -17,6 +21,7 @@ try {
   fs.chmodSync(DATA_DIR, 0o700);
   for (const f of fs.readdirSync(DATA_DIR)) fs.chmodSync(path.join(DATA_DIR, f), 0o600);
 } catch {}
+const calendarMod = require("./calendar").create({ file: path.join(DATA_DIR, "calendar.json") });
 
 const run = (cmd, args) =>
   new Promise((resolve) =>
@@ -29,6 +34,10 @@ async function openTerminal(title, cmd) {
   const { out } = await run("osascript", [OSA_FILE, title, cmd]);
   return out.trim();
 }
+
+const short = (p) => (p && p.startsWith(os.homedir()) ? "~" + p.slice(os.homedir().length) : p || "");
+// 画面に出すコマンドは、ホームを短くして、長い英数字(鍵や token に見えるもの)を伏せる(実際に起動する命令は、保存した記録から作る)
+const maskCommand = (c) => short(String(c || "").replaceAll(os.homedir(), "~")).replace(/\b[A-Za-z0-9_\-]{24,}\b/g, "…").slice(0, 160);
 
 const json = (res, code, body) => {
   res.writeHead(code, { "Content-Type": "application/json; charset=utf-8" });
@@ -58,7 +67,80 @@ const server = http.createServer(async (req, res) => {
       if (req.method !== "GET" && !/^application\/json/.test(req.headers["content-type"] || ""))
         return json(res, 415, { error: "json only" });
 
+      // 画面の版: 開いたままの窓(アプリ)が、古い画面のままにならないように、画面が変わったら自分で読み込み直す
+      if (url.pathname === "/api/build" && req.method === "GET") {
+        const v = ["home.html", "index.html"].map((f) => { try { return fs.statSync(path.join(PUBLIC_DIR, f)).mtimeMs; } catch { return 0; } }).join("-");
+        return json(res, 200, { v });
+      }
+
       const parts = url.pathname.split("/").filter(Boolean); // api, tabs, :key, action
+
+      // 止まった Claude の会話を、まとめて復元する(見つける: GET / 開く: POST)
+      if (parts[1] === "recover" && parts.length === 2 && req.method === "GET") {
+        const v = tabsMod.view();
+        return json(res, 200, { groups: recoverMod.groups(v.closed, v.open, systemMod.bootMs()) });
+      }
+      if (parts[1] === "recover" && parts[2] === "restore" && req.method === "POST") {
+        const b = await readBody(req);
+        const keys = Array.isArray(b.keys) ? b.keys.filter((k) => typeof k === "string").slice(0, 12) : [];
+        const opened = [], skipped = [];
+        for (const k of keys) {
+          const t = tabsMod.get(k), open = tabsMod.view().open;
+          if (!recoverMod.restorable(t, open)) { skipped.push(k); continue; }
+          await openTerminal(tabsMod.titleOf(t), tabsMod.restoreCommand(t));
+          opened.push(k);
+          await new Promise((r) => setTimeout(r, 1500));    // 窓が一度に開きすぎないよう、少しずつ
+        }
+        return json(res, 200, { ok: true, opened: opened.length, skipped: skipped.length });
+      }
+
+      // 再起動のあとの、開発サーバーの復元(見つける・起動する・無視する)
+      if (parts[1] === "servers" && parts[2] === "recover") {
+        const boot = systemMod.bootMs();
+        if (parts.length === 3 && req.method === "GET") {
+          const items = serversMod.recoverable(await systemMod.portsNow(), boot).map((r) => ({ id: r.id, port: r.port, name: r.name, cwd: short(r.cwd), safe: r.safe, command: maskCommand(r.command) }));
+          return json(res, 200, { items });
+        }
+        if (parts[3] === "start" && req.method === "POST") {
+          const b = await readBody(req);
+          const ids = Array.isArray(b.ids) ? b.ids.filter((x) => typeof x === "string").slice(0, 16) : [];
+          const allowed = new Set(serversMod.recoverable(await systemMod.portsNow(), boot).map((r) => r.id));   // 「いま復元の候補になっているもの」だけ
+          let started = 0, skipped = 0;
+          for (const id of ids) {
+            const c = allowed.has(id) ? serversMod.startCommand(id) : null;
+            if (!c) { skipped++; continue; }
+            await openTerminal(c.title, c.cmd); started++;
+            await new Promise((r) => setTimeout(r, 1500));
+          }
+          return json(res, 200, { ok: true, started, skipped });
+        }
+        if (parts[3] === "dismiss" && req.method === "POST") { serversMod.dismiss(boot); return json(res, 200, { ok: true }); }
+      }
+
+      // Google カレンダー(見るだけ)。アドレスは、画面には、返さない
+      if (parts[1] === "calendar") {
+        if (parts.length === 2 && req.method === "GET") return json(res, 200, await calendarMod.today());
+        if (parts.length === 2 && req.method === "POST") {
+          const b = await readBody(req);
+          try { const r = await calendarMod.connect(b.url); return json(res, 200, { ok: true, count: r.count }); }
+          catch (e) { return json(res, e.code === 400 ? 400 : 502, { error: e.message }); }
+        }
+        if (parts[2] === "clear" && req.method === "POST") { calendarMod.clear(); return json(res, 200, { ok: true }); }
+      }
+
+      // 通知の設定
+      if (parts[1] === "notify") {
+        if (parts.length === 2 && req.method === "GET") return json(res, 200, { config: notifier.config(), labels: notifier.labels() });
+        if (parts.length === 2 && req.method === "POST") { const b = await readBody(req); return json(res, 200, { config: notifier.setConfig(b) }); }
+        if (parts[2] === "test" && req.method === "POST") return json(res, 200, { ok: await notifier.test() });
+      }
+
+      if (parts[1] === "system" && parts[2] === "hide" && req.method === "POST") {
+        const b = await readBody(req);
+        return systemMod.setRepoHidden(b.path, !!b.hidden) ? json(res, 200, { ok: true }) : json(res, 400, { error: "このパスは扱えません" });
+      }
+      if (parts[1] === "system" && parts.length === 2 && req.method === "GET")
+        return json(res, 200, await systemMod.snapshot(tabsMod.view().open.map((t) => t.cwd)));
 
       if (parts[1] === "tabs") {
         if (parts.length === 2 && req.method === "GET") return json(res, 200, tabsMod.view());
@@ -86,7 +168,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // 静的ファイル
-    const file = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
+    const file = url.pathname === "/" ? "index.html" : url.pathname === "/home" ? "home.html" : url.pathname.slice(1);
     const full = path.join(PUBLIC_DIR, file);
     if (!full.startsWith(PUBLIC_DIR + path.sep) || !fs.existsSync(full))
       return json(res, 404, { error: "not found" });
@@ -106,7 +188,27 @@ server.on("error", (e) => {
   throw e;
 });
 
+// 10秒ごとに見張る: サーバーの記録・落ちたものの検出・通知。1回ぶんが終わってから、次を始める(重ならない)
+async function watch() {
+  try {
+    const boot = systemMod.bootMs();
+    const ports = (await systemMod.portsNow()).filter((p) => p.port !== PORT && !String(p.command).includes("terminal-hub/server.js"));
+    const serverEvents = serversMod.observe(ports.map((p) => ({ port: p.port, cwd: p.cwd, cmd: p.cmd, command: p.command })), Date.now(), boot);
+    const v = tabsMod.view(), vit = await systemMod.vitals();
+    const restartItems = [];
+    if (Date.now() - boot < 6 * 3600 * 1000) {         // 再起動から6時間以内のときだけ、「再起動のあとの復元」を知らせる
+      for (const g of recoverMod.groups(v.closed, v.open, boot)) if (g.reason === "restart") restartItems.push({ id: "claude:" + g.id, body: `${g.items.length}件の Claude の会話を、ホーム画面からまとめて復元できます` });
+      const sv = serversMod.recoverable(await systemMod.portsNow(), boot);
+      const okSv = sv.filter((x) => x.safe).length;
+      if (sv.length) restartItems.push({ id: "servers:" + boot, body: okSv ? `${okSv}件の開発サーバーを、ホーム画面からまとめて起動できます${sv.length > okSv ? `(ほか${sv.length - okSv}件は、手で起動してください)` : ""}` : `${sv.length}件の開発サーバーが止まっています。手で起動してください` });
+    }
+    await notifier.tick({ tabs: v.open, battery: vit.battery, disk: vit.disk, serverEvents, restartItems });
+  } catch (e) { console.error("watch:", e.message); }
+  setTimeout(watch, 10000);
+}
+
 server.listen(PORT, "127.0.0.1", () => {
   console.log(`Terminal Hub: http://localhost:${PORT}  (このMacの中だけで動いています)`);
   tabsMod.start();
+  setTimeout(watch, 8000);       // 記録の読み込みが落ち着いてから始める
 });

@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terminal Hub — ホーム</title>
+<style>
+  /* 色は、中立のグレーが基本。強調色は1つだけ(ミント)で、「作業中」と、押せるものにだけ使う */
+  :root {
+    --bg:#0a0c10; --surface:#11141a; --surface2:#161a21; --hover:#1b2028;
+    --line:#1f242d; --line2:#2b323e;
+    --text:#e9edf2; --sub:#9aa4b2; --faint:#8591a1;
+    --accent:#3ddc97; --accent-soft:rgba(61,220,151,.12); --accent-line:rgba(61,220,151,.4);
+    --warn:#f2b84b; --danger:#ff7b7b;
+    --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif;
+    --display:-apple-system,BlinkMacSystemFont,"SF Pro Display","Hiragino Sans",sans-serif;
+  }
+  * { box-sizing:border-box; }
+  html { background:var(--bg); }
+  body { margin:0; min-height:100vh; color:var(--text); font:14px/1.55 var(--font); -webkit-font-smoothing:antialiased;
+    background:radial-gradient(900px 380px at 82% -120px, rgba(61,220,151,.09), transparent 70%), var(--bg); }
+  .num { font-variant-numeric:tabular-nums; font-feature-settings:"tnum"; }
+  button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; text-align:left; }
+  a { color:inherit; text-decoration:none; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:6px; }
+  svg { display:block; }
+  main { max-width:1240px; margin:0 auto; padding:20px 28px 64px; }
+
+  /* ---- 上の帯 ---- */
+  .top { display:flex; align-items:center; gap:18px; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:650; font-size:15px; letter-spacing:.01em; white-space:nowrap; }
+  .search { flex:1; max-width:460px; margin-left:12px; position:relative; }
+  .search svg { position:absolute; left:13px; top:50%; transform:translateY(-50%); color:var(--faint); pointer-events:none; }
+  .search input { width:100%; height:40px; background:var(--surface); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:0 40px 0 38px; font:inherit; transition:border-color .15s; }
+  .search input::placeholder { color:var(--faint); }
+  .search input:hover { border-color:var(--line2); } .search input:focus { outline:none; border-color:var(--accent-line); box-shadow:0 0 0 3px var(--accent-soft); }
+  .search kbd { position:absolute; right:10px; top:50%; transform:translateY(-50%); font:11.5px var(--font); color:var(--faint); border:1px solid var(--line2); border-radius:5px; padding:0 6px; line-height:18px; }
+  .right { margin-left:auto; display:flex; align-items:center; gap:18px; }
+  .clock { text-align:right; line-height:1.15; }
+  .clock b { display:block; font:300 26px var(--display); font-variant-numeric:tabular-nums; font-feature-settings:"tnum"; letter-spacing:.01em; color:var(--text); }   /* font の短縮記法は、数字の幅の指定を消すので、あとから、指定し直す */
+  .clock span { font-size:12px; color:var(--sub); }
+  .clock b i { font-style:normal; font-weight:300; color:var(--sub); }
+  .btn { display:inline-flex; align-items:center; gap:6px; height:36px; padding:0 14px; border:1px solid var(--line2); border-radius:9px; color:var(--text); transition:background .15s, border-color .15s; }
+  .btn:hover { background:var(--hover); border-color:var(--accent-line); }
+
+  /* ---- 状況の一行 ---- */
+  .summary { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 20px; margin:20px 0 16px; }
+  .summary h1 { margin:0; font:600 22px var(--display); letter-spacing:.005em; }
+  .summary .chips { display:flex; gap:16px; color:var(--sub); font-size:13px; }
+  .summary .chips b { color:var(--text); font-weight:600; margin-right:4px; }
+  .summary .chips .w b { color:var(--accent); }
+
+  /* ---- 注意(あるときだけ出る) ---- */
+  .attn { display:flex; flex-direction:column; gap:6px; margin:0 0 18px; padding:0; }
+  .attn[hidden] { display:none; }
+  .attn li { list-style:none; display:flex; align-items:center; gap:10px; padding:9px 14px; border-radius:10px; border:1px solid rgba(242,184,75,.35); background:rgba(242,184,75,.07); color:#f6d9a0; font-size:13.5px; }
+  .attn li.bad { border-color:rgba(255,123,123,.4); background:rgba(255,123,123,.08); color:#ffc4c4; }
+
+  /* ---- 止まった会話の復元(あるときだけ出る) ---- */
+  .recover { display:flex; gap:14px; align-items:flex-start; padding:14px 16px; margin:0 0 18px; border:1px solid var(--accent-line); border-radius:12px; background:linear-gradient(180deg, var(--accent-soft), rgba(61,220,151,.03)); }
+  .recover[hidden] { display:none; }
+  .recover svg { flex:none; color:var(--accent); margin-top:2px; }
+  .recover .rb { flex:1; min-width:0; }
+  .recover .rt { font-weight:600; font-size:14.5px; }
+  .recover .rs { color:var(--sub); font-size:12.5px; margin-top:2px; }
+  .recover .rc { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  .recover .rc span { font-size:12.5px; padding:1px 10px; border-radius:99px; border:1px solid var(--line2); color:var(--text); background:rgba(0,0,0,.25); }
+  .recover .ra { display:flex; gap:8px; flex:none; align-items:center; }
+  .pbtn { height:34px; padding:0 16px; border-radius:9px; background:var(--accent); color:#04130c; font-weight:650; border:1px solid var(--accent); transition:filter .15s; }
+  .pbtn:hover { filter:brightness(1.1); } .pbtn.armed { background:#fff; border-color:#fff; }
+  .gbtn { height:34px; padding:0 12px; border-radius:9px; border:1px solid var(--line2); color:var(--sub); transition:background .15s, color .15s; }
+  .gbtn:hover { background:var(--hover); color:var(--text); }
+  @media (max-width:820px) { .recover { flex-direction:column; } }
+
+  .srvlist { display:flex; flex-direction:column; gap:6px; margin-top:10px; }
+  .srvrow { display:flex; align-items:center; gap:10px; padding:7px 10px; border:1px solid var(--line2); border-radius:9px; background:rgba(0,0,0,.25); }
+  .srvrow .p { color:var(--accent); font-size:13px; width:48px; flex:none; }
+  .srvrow .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; font-size:13.5px; }
+  .srvrow .nm small { color:var(--faint); font-weight:400; margin-left:8px; font-size:12px; }
+  .srvrow .tag { flex:none; }
+  .notes { display:flex; flex-direction:column; gap:2px; margin-top:8px; }
+  .sw { display:flex; align-items:center; gap:10px; padding:7px 2px; cursor:pointer; font-size:13px; color:var(--sub); }
+  .sw:hover { color:var(--text); }
+  .sw input { position:absolute; opacity:0; width:0; height:0; }
+  .sw i { width:32px; height:18px; border-radius:99px; background:var(--surface2); border:1px solid var(--line2); position:relative; flex:none; transition:background .15s, border-color .15s; }
+  .sw i::after { content:""; position:absolute; left:2px; top:2px; width:12px; height:12px; border-radius:50%; background:var(--faint); transition:transform .15s, background .15s; }
+  .sw input:checked + i { background:var(--accent-soft); border-color:var(--accent-line); }
+  .sw input:checked + i::after { transform:translateX(14px); background:var(--accent); }
+  .sw input:focus-visible + i { outline:2px solid var(--accent); outline-offset:2px; }
+  .testbtn { margin-top:8px; }
+
+  /* ---- 全体の並び: 左が作業、右が Mac ---- */
+  .layout > div { min-width:0; }
+  .layout { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:22px; align-items:start; }
+  .board { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:14px; }
+  .col { background:var(--surface); border:1px solid var(--line); border-radius:14px; overflow:hidden; display:flex; flex-direction:column; min-height:120px; }
+  .col > header { display:flex; align-items:center; gap:8px; padding:13px 16px 11px; }
+  .col h2 { margin:0; font-size:13px; font-weight:600; color:var(--sub); letter-spacing:.04em; }
+  .col .n { font-size:12px; color:var(--faint); }
+  .col .go { margin-left:auto; font-size:12px; color:var(--faint); transition:color .15s; } .col .go:hover { color:var(--accent); }
+  .rows { display:flex; flex-direction:column; }
+  .tab { display:flex; gap:11px; align-items:flex-start; width:100%; padding:11px 16px; border-top:1px solid var(--line); transition:background .12s; position:relative; }
+  .tab:hover { background:var(--hover); }
+  .tab.work::before { content:""; position:absolute; left:0; top:10px; bottom:10px; width:2px; border-radius:2px; background:var(--accent); }
+  .dot { width:9px; height:9px; border-radius:50%; margin-top:6px; flex:none; border:1.5px solid var(--faint); }
+  .tab.work .dot { background:var(--accent); border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); animation:pulse 1.6s ease-in-out infinite; }
+  .tab.live .dot { border-color:var(--sub); }
+  @keyframes pulse { 50% { box-shadow:0 0 0 6px transparent; } }
+  .tab .body { min-width:0; flex:1; }
+  .tab .t { display:block; font-weight:600; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tab .s { display:block; color:var(--sub); font-size:12.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:1px; }
+  .tab .st { font-size:12px; color:var(--faint); flex:none; margin-top:2px; }
+  .tab.work .st { color:var(--accent); font-weight:600; }
+  .none { padding:22px 16px; color:var(--faint); font-size:13px; border-top:1px solid var(--line); }
+  .pair { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; margin-top:14px; }
+  .closedbox { margin-top:14px; }
+  details > summary { cursor:pointer; list-style:none; color:var(--sub); font-size:13px; padding:10px 2px; display:flex; align-items:center; gap:8px; }
+  details > summary::-webkit-details-marker { display:none; }
+  details > summary::before { content:""; width:6px; height:6px; border-right:1.5px solid var(--faint); border-bottom:1.5px solid var(--faint); transform:rotate(-45deg); transition:transform .15s; }
+  details[open] > summary::before { transform:rotate(45deg); }
+  details > summary:hover { color:var(--text); }
+  .closed { background:var(--surface); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  .crow { display:flex; align-items:center; gap:12px; padding:9px 16px; border-top:1px solid var(--line); }
+  .crow:first-child { border-top:0; }
+  .crow .t { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .crow .c { font-size:12px; color:var(--faint); } .crow .a { font-size:12px; color:var(--faint); width:64px; text-align:right; }
+  .mini { height:28px; padding:0 12px; border:1px solid var(--line2); border-radius:7px; font-size:12.5px; transition:background .15s, border-color .15s; }
+  .mini:hover { background:var(--hover); border-color:var(--accent-line); }
+
+  /* ---- 右の列: Mac ---- */
+  .side { display:flex; flex-direction:column; gap:14px; }
+  .card { min-width:0; background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:14px 16px; }
+  .card h2 { margin:0 0 12px; font-size:13px; font-weight:600; color:var(--sub); letter-spacing:.04em; display:flex; align-items:baseline; gap:8px; }
+  .card h2 small { font-weight:400; color:var(--faint); font-size:12px; margin-left:auto; }
+  .card details > summary { padding:0; }
+  .meter { margin-bottom:13px; } .meter:last-child { margin-bottom:0; }
+  .meter .row { display:flex; justify-content:space-between; align-items:baseline; font-size:13px; }
+  .meter .row span:first-child { color:var(--sub); } .meter .row b { font-weight:600; font-size:15px; }
+  .meter .row b small { font-size:11px; color:var(--faint); font-weight:400; margin-left:1px; }
+  .bar { height:5px; border-radius:5px; background:var(--surface2); margin:6px 0 4px; overflow:hidden; }
+  .bar i { display:block; height:100%; border-radius:5px; background:var(--sub); transition:width .6s ease, background .3s; }
+  .bar i.hi { background:var(--warn); } .bar i.crit { background:var(--danger); } .bar i.ok { background:var(--accent); }
+  .meter .note { font-size:12px; color:var(--faint); }
+  .list { display:flex; flex-direction:column; margin:0 -8px; }
+  .card details .list, .card details .tools { margin-top:10px; }
+  .item { display:flex; align-items:center; gap:10px; padding:8px; border-radius:9px; transition:background .12s; }
+  a.item:hover { background:var(--hover); }
+  .item .p { color:var(--accent); font-size:13px; width:50px; flex:none; }
+  .item .w { flex:1; min-width:0; } .item .w b { display:block; font-weight:600; font-size:13.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .item .w small { display:block; color:var(--faint); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .item .go { color:var(--faint); font-size:12px; flex:none; } a.item:hover .go { color:var(--accent); }
+  .tag { font-size:11.5px; padding:0 8px; line-height:20px; border-radius:99px; border:1px solid var(--line2); color:var(--sub); flex:none; white-space:nowrap; }
+  .tag.warn { color:var(--warn); border-color:rgba(242,184,75,.45); } .tag.bad { color:var(--danger); border-color:rgba(255,123,123,.5); } .tag.ok { color:var(--accent); border-color:var(--accent-line); }
+  .item .hide { opacity:0; transition:opacity .15s; color:var(--sub); } .item:hover .hide, .item:focus-within .hide, .hide:focus-visible { opacity:1; }
+  .card details[hidden] { display:none; } #hiddenbox { margin-top:8px; border-top:1px solid var(--line); padding-top:6px; }
+  .empty { color:var(--faint); font-size:13px; padding:6px 8px; }
+  .tools { display:flex; flex-wrap:wrap; gap:6px; }
+  .skel { height:14px; border-radius:6px; background:linear-gradient(90deg, var(--surface2), var(--hover), var(--surface2)); background-size:200% 100%; animation:sh 1.4s infinite; }
+  @keyframes sh { to { background-position:-200% 0; } }
+  .foot { margin-top:26px; color:var(--faint); font-size:12px; text-align:center; }
+  #toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:var(--surface2); border:1px solid var(--line2); padding:10px 18px; border-radius:10px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:9; }
+  #toast.show { opacity:1; } #toast.err { border-color:rgba(255,123,123,.6); }
+
+  /* ---- 近未来の仕上げ: ガラス質のパネル・細い光の縁・区切りのあるメーター。強調色は、ミント1色のまま ---- */
+  :root { --glass:linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.014)); --edge:rgba(255,255,255,.085); --glow:rgba(61,220,151,.38); }
+  body { background:radial-gradient(1100px 460px at 86% -160px, rgba(61,220,151,.12), transparent 70%), radial-gradient(900px 520px at -8% 8%, rgba(90,140,255,.075), transparent 70%), var(--bg); }
+  body::before { content:""; position:fixed; inset:0; pointer-events:none; z-index:0; background-image:linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px); background-size:52px 52px; -webkit-mask-image:radial-gradient(ellipse 70% 46% at 50% 0%, #000, transparent 75%); mask-image:radial-gradient(ellipse 70% 46% at 50% 0%, #000, transparent 75%); }
+  main { position:relative; z-index:1; }
+  .col, .card, .closed { position:relative; background:var(--glass), rgba(13,16,22,.72); border-color:var(--edge); border-radius:16px; box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 18px 40px -26px rgba(0,0,0,.9); }
+  .col::before, .card::before, .closed::before { content:""; position:absolute; left:18px; right:18px; top:0; height:1px; background:linear-gradient(90deg, transparent, rgba(61,220,151,.55), transparent); opacity:.55; pointer-events:none; }
+  .brand svg { filter:drop-shadow(0 0 7px rgba(61,220,151,.45)); }
+  .conn { display:inline-flex; align-items:center; gap:7px; height:26px; padding:0 11px; font-size:12px; color:var(--sub); border:1px solid var(--edge); border-radius:99px; background:rgba(255,255,255,.03); white-space:nowrap; }
+  .conn i { width:7px; height:7px; border-radius:50%; background:var(--accent); box-shadow:0 0 8px var(--accent); animation:pulse2 2.4s ease-in-out infinite; }
+  .conn.off { color:var(--danger); } .conn.off i { background:var(--danger); box-shadow:0 0 8px var(--danger); animation:none; }
+  @keyframes pulse2 { 50% { opacity:.35; } }
+  .btn { border-color:var(--edge); background:rgba(255,255,255,.03); }
+  .btn:hover { box-shadow:0 0 0 3px var(--accent-soft), 0 0 18px -6px var(--glow); }
+  .pbtn { box-shadow:0 0 20px -6px var(--glow); }
+  .search input { background:rgba(255,255,255,.035); border-color:var(--edge); }
+  .col .n { display:inline-grid; place-items:center; min-width:22px; height:20px; padding:0 6px; border:1px solid var(--line2); border-radius:99px; font-size:11.5px; color:var(--sub); }
+  .col.has-work .n { color:var(--accent); border-color:var(--accent-line); background:var(--accent-soft); }
+  .col.has-work::after { content:""; position:absolute; inset:0; pointer-events:none; border-radius:16px; box-shadow:inset 0 0 0 1px rgba(61,220,151,.12), inset 0 26px 50px -42px rgba(61,220,151,.55); }
+  .tab { border-top-color:rgba(255,255,255,.06); }
+  .tab.work { background:linear-gradient(90deg, rgba(61,220,151,.11), transparent 70%); }
+  .tab.work::before { width:3px; box-shadow:0 0 12px var(--glow); }
+  .bar { height:6px; background:none; border-radius:0; overflow:visible; position:relative; margin:7px 0 5px; }
+  .bar::before { content:""; position:absolute; inset:0; background:rgba(255,255,255,.075); -webkit-mask-image:repeating-linear-gradient(90deg,#000 0 6px,transparent 6px 8px); mask-image:repeating-linear-gradient(90deg,#000 0 6px,transparent 6px 8px); }
+  .bar i { position:relative; border-radius:0; background:linear-gradient(90deg,#55657c,#a6b8d0); -webkit-mask-image:repeating-linear-gradient(90deg,#000 0 6px,transparent 6px 8px); mask-image:repeating-linear-gradient(90deg,#000 0 6px,transparent 6px 8px); }
+  .bar i.ok { background:linear-gradient(90deg,#1fa86f,var(--accent)); } .bar i.hi { background:var(--warn); } .bar i.crit { background:var(--danger); }
+  .bar:has(i.ok) { filter:drop-shadow(0 0 5px rgba(61,220,151,.45)); } .bar:has(i.hi) { filter:drop-shadow(0 0 5px rgba(242,184,75,.45)); } .bar:has(i.crit) { filter:drop-shadow(0 0 5px rgba(255,123,123,.5)); }
+  .batt .row b { font-size:22px; font-weight:600; letter-spacing:-.01em; }
+  .batt .life { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-top:1px; }
+  .batt .life strong { font-size:15px; font-weight:600; color:var(--text); }
+  .batt .life small { font-size:12px; color:var(--faint); white-space:nowrap; }
+  .batt .life.hi strong { color:var(--warn); } .batt .life.crit strong { color:var(--danger); } .batt .life.ok strong { color:var(--accent); }
+
+  /* ---- 対応が必要なこと: 3つの帯を、1つにまとめる(折りたためる) ---- */
+  .notices { margin:0 0 20px; border:1px solid var(--edge); border-radius:16px; background:var(--glass), rgba(13,16,22,.72); overflow:hidden; }
+  .notices[hidden] { display:none; }
+  .notices > header { display:flex; align-items:center; gap:10px; padding:10px 12px 10px 16px; }
+  .notices h2 { margin:0; font-size:13px; font-weight:600; color:var(--sub); letter-spacing:.04em; display:flex; align-items:center; gap:8px; }
+  .notices h2 .num { min-width:20px; height:20px; display:inline-grid; place-items:center; padding:0 6px; border-radius:99px; background:rgba(242,184,75,.16); color:var(--warn); font-size:11.5px; font-weight:700; }
+  .notices .fold { margin-left:auto; font-size:12px; color:var(--faint); padding:4px 9px; border-radius:7px; }
+  .notices .fold:hover { color:var(--text); background:var(--hover); }
+  .notices .nbody { display:flex; flex-direction:column; gap:8px; padding:0 12px 12px; }
+  .notices.folded .nbody { display:none; }
+  .notices .attn, .notices .recover { margin:0; }
+  .attn li .tx { flex:1; min-width:0; }
+  .attn li .x { flex:none; width:26px; height:26px; margin:-3px -6px -3px 0; border-radius:7px; display:grid; place-items:center; color:inherit; opacity:.65; transition:opacity .15s, background .15s; }
+  .attn li .x:hover { opacity:1; background:rgba(255,255,255,.1); }
+  .foot button { color:var(--sub); text-decoration:underline; text-underline-offset:3px; margin-left:8px; } .foot button:hover { color:var(--text); }
+
+  /* ---- 右の列: 設定とステータスを、1枚にまとめる。画面を下へ動かしても、見えたままにする ---- */
+  .side { position:sticky; top:16px; }
+  .more { padding-top:4px; padding-bottom:4px; }
+  .more details > summary { padding:11px 0; }
+  .more details + details { border-top:1px solid var(--line); }
+  .more details[open] > summary { padding-bottom:6px; }
+  .more details .list, .more details .tools, .more details .notes { margin-bottom:10px; }
+
+
+  /* ---- 近未来の仕上げ その2: HUD の四隅・走る光・秒の進み・細いスクロールバー。配色と配置は、そのまま ---- */
+  :root { --tick:rgba(61,220,151,.5); }
+  ::selection { background:rgba(61,220,151,.28); color:#fff; }
+  * { scrollbar-width:thin; scrollbar-color:#2b323e transparent; }
+  .col, .card, .closed {
+    background:
+      linear-gradient(var(--tick),var(--tick)) 7px 7px/9px 1px no-repeat, linear-gradient(var(--tick),var(--tick)) 7px 7px/1px 9px no-repeat,
+      linear-gradient(var(--tick),var(--tick)) calc(100% - 7px) 7px/9px 1px no-repeat, linear-gradient(var(--tick),var(--tick)) calc(100% - 7px) 7px/1px 9px no-repeat,
+      linear-gradient(var(--tick),var(--tick)) 7px calc(100% - 7px)/9px 1px no-repeat, linear-gradient(var(--tick),var(--tick)) 7px calc(100% - 7px)/1px 9px no-repeat,
+      linear-gradient(var(--tick),var(--tick)) calc(100% - 7px) calc(100% - 7px)/9px 1px no-repeat, linear-gradient(var(--tick),var(--tick)) calc(100% - 7px) calc(100% - 7px)/1px 9px no-repeat,
+      var(--glass), rgba(13,16,22,.72);
+    -webkit-backdrop-filter:blur(14px) saturate(1.2); backdrop-filter:blur(14px) saturate(1.2);
+  }
+  .col, .card { --tick:rgba(255,255,255,.16); }
+  .col.has-work { --tick:rgba(61,220,151,.55); }
+  .col > header h2, .card > h2, .notices h2 { display:flex; align-items:center; gap:9px; letter-spacing:.07em; }
+  .col > header h2::before, .card > h2::before { content:""; width:6px; height:6px; border-radius:1px; background:var(--accent); box-shadow:0 0 9px var(--glow); transform:rotate(45deg); flex:none; opacity:.9; }
+  .top { position:relative; padding-bottom:16px; }
+  .top::after { content:""; position:absolute; left:0; right:0; bottom:0; height:1px; background:linear-gradient(90deg, rgba(61,220,151,.5), rgba(255,255,255,.08) 28%, rgba(255,255,255,.04) 72%, transparent); }
+  .top::before { content:""; position:absolute; bottom:-1px; left:0; right:0; height:3px; background:linear-gradient(90deg, transparent, var(--accent), transparent) no-repeat; background-size:90px 3px; opacity:.9; animation:beam 6s linear infinite; pointer-events:none; }   /* 止まる時間をなくす: 右端を出たら、すぐ、左から、また入る */
+  @keyframes beam { from { background-position:-90px 0; } to { background-position:calc(100% + 90px) 0; } }
+  .brand { font-size:16px; letter-spacing:.06em; }
+  .clock { position:relative; padding-bottom:6px; }
+  .clock b { text-shadow:0 0 24px rgba(61,220,151,.22); }
+  .clock::after { content:""; position:absolute; left:0; right:0; bottom:0; height:2px; border-radius:2px; background:rgba(255,255,255,.07); }
+  .clock::before { content:""; position:absolute; left:0; bottom:0; height:2px; width:calc(var(--s,0) * 100%); border-radius:2px; background:linear-gradient(90deg, rgba(61,220,151,.2), var(--accent)); box-shadow:0 0 10px var(--glow); z-index:1; }
+  .summary h1 { letter-spacing:.02em; }
+  .summary .chips .w b { text-shadow:0 0 14px var(--glow); }
+  .tab { transition:background .18s, box-shadow .18s, transform .18s; }
+  .tab:hover { background:linear-gradient(90deg, rgba(255,255,255,.05), transparent 80%); }
+  .tab.work { position:relative; overflow:hidden; }
+  .tab.work::after { content:""; position:absolute; top:0; bottom:0; width:38%; left:-40%; background:linear-gradient(100deg, transparent, rgba(61,220,151,.13), transparent); animation:sheen 4.8s ease-in-out infinite; pointer-events:none; }
+  @keyframes sheen { 0% { left:-40%; } 60%,100% { left:110%; } }
+  .btn, .pbtn, .conn { transition:background .18s, border-color .18s, box-shadow .18s, transform .12s; }
+  .btn:active, .pbtn:active { transform:translateY(1px) scale(.985); }
+  .search input:focus { box-shadow:0 0 0 3px var(--accent-soft), 0 0 26px -8px var(--glow); }
+
+  /* ---- 予定(Google カレンダー・見るだけ) ---- */
+  .side { max-height:calc(100vh - 32px); overflow-y:auto; overflow-x:hidden; padding-right:2px; }
+  .ev { display:grid; grid-template-columns:62px 1fr; gap:2px 10px; padding:8px 8px 8px 10px; border-radius:10px; position:relative; }
+  .ev + .ev { margin-top:2px; }
+  .ev .t { color:var(--sub); font-size:12.5px; font-variant-numeric:tabular-nums; padding-top:1px; white-space:nowrap; }
+  .ev .ti { min-width:0; font-weight:550; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ev .lo { grid-column:2; color:var(--faint); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ev.past { opacity:.45; }
+  .ev.now { background:linear-gradient(90deg, rgba(61,220,151,.12), transparent 85%); }
+  .ev.now::before { content:""; position:absolute; left:0; top:8px; bottom:8px; width:3px; border-radius:3px; background:var(--accent); box-shadow:0 0 12px var(--glow); }
+  .ev.now .t { color:var(--accent); font-weight:600; }
+  .ev.next-up .t { color:var(--text); }
+  .calnext { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); font-size:12.5px; color:var(--sub); }
+  .calnext b { color:var(--text); font-weight:600; }
+  .calform { display:flex; flex-direction:column; gap:8px; }
+  .calform p { margin:0; color:var(--sub); font-size:12.5px; line-height:1.6; }
+  .calform input { width:100%; height:36px; background:rgba(255,255,255,.035); color:var(--text); border:1px solid var(--edge); border-radius:9px; padding:0 12px; font:inherit; font-size:13px; }
+  .calform input:focus { outline:none; border-color:var(--accent-line); box-shadow:0 0 0 3px var(--accent-soft); }
+  .calform .go { align-self:flex-start; height:34px; padding:0 16px; border-radius:9px; background:var(--accent); color:#06150e; font-weight:650; }
+  .calform .go:disabled { opacity:.55; cursor:default; }
+  .calform details { color:var(--faint); font-size:12px; } .calform details summary { cursor:pointer; color:var(--sub); }
+  .calform details ol { margin:8px 0 0; padding-left:18px; line-height:1.7; }
+  .calerr { margin-top:8px; color:var(--warn); font-size:12.5px; }
+  .calfoot { margin-top:8px; font-size:12px; color:var(--faint); display:flex; justify-content:space-between; gap:8px; }
+  .calfoot button { color:var(--faint); text-decoration:underline; text-underline-offset:3px; } .calfoot button:hover { color:var(--text); } .calfoot button.armed { color:var(--danger); }
+
+  /* ---- UI/UX の整理: 余白のそろえ・状況の見やすさ・上の帯の圧縮。見た目の方向は、そのまま ---- */
+  .summary { margin:18px 0 14px; gap:8px 16px; }
+  .summary .chips { gap:8px; flex-wrap:wrap; }
+  .summary .chips > span { display:inline-flex; align-items:center; gap:7px; height:30px; padding:0 13px 0 11px; border:1px solid var(--edge); border-radius:99px; background:rgba(255,255,255,.03); color:var(--sub); font-size:13px; }
+  .summary .chips > span::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--faint); opacity:.7; flex:none; }
+  .summary .chips b { margin:0; font-size:15px; font-weight:650; font-variant-numeric:tabular-nums; }
+  .summary .chips .w { border-color:var(--accent-line); background:var(--accent-soft); color:var(--text); }
+  .summary .chips .w::before { background:var(--accent); opacity:1; box-shadow:0 0 8px var(--glow); }
+  .summary .chips .w b { text-shadow:none; }
+  .pair { align-items:start; }
+  .notices { margin-bottom:16px; }
+  .notices .nbody { gap:6px; padding:0 10px 10px; }
+  .notices > header { padding:8px 10px 8px 14px; }
+  .attn li { padding:7px 12px; }
+  .recover { padding:11px 14px; gap:12px; align-items:center; }
+  .recover svg { margin-top:0; }
+  .recover .rt { font-size:14px; }
+  .recover .rs { margin-top:1px; }
+  .recover .rc { margin-top:7px; gap:5px; }
+  .recover .rc span { font-size:12px; padding:0 9px; line-height:20px; }
+  .ev.past { opacity:.58; }
+  .tab .s { color:var(--faint); }
+  .board { margin-bottom:0; }
+  .foot, details#closedbox > summary { color:var(--faint); }
+  @media (max-width:820px) { .recover { align-items:flex-start; } }   /* 狭い幅では、縦に並べて、左にそろえる */
+  @media (max-width:1080px) { .side { position:static; max-height:none; overflow:visible; } .layout { grid-template-columns:1fr; } .side { display:grid; grid-template-columns:1fr 1fr; } .side .card:first-child { grid-column:1 / -1; } }
+  @media (max-width:820px) { .board { grid-template-columns:1fr; } .top { flex-wrap:wrap; } .search { order:3; max-width:none; flex-basis:100%; margin:0; } .side { grid-template-columns:1fr; } .pair { grid-template-columns:1fr; } main { padding:16px 16px 48px; } }
+  @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div class="brand">
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0d1014" stroke="#2b323e"/><path d="M6 22 L12 14 L17 19 L26 8" fill="none" stroke="#3ddc97" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 8 H26 V14" fill="none" stroke="#3ddc97" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Terminal Hub
+    </div>
+    <form class="search" id="find" role="search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" type="search" placeholder="タブを探す(名前・依頼文・フォルダ)" aria-label="タブを探す" autocomplete="off">
+      <kbd>/</kbd>
+    </form>
+    <div class="right">
+      <span class="conn" id="live" role="status"><i></i><span id="livetx">接続中</span></span>
+      <div class="clock num" aria-label="現在の時刻"><b id="clock">--:--</b><span id="date"></span></div>
+      <a class="btn" href="/">タブの管理<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    </div>
+  </div>
+
+  <div class="summary">
+    <div class="chips num" id="chips"></div>
+  </div>
+
+  <section class="notices" id="notices" hidden aria-label="対応が必要なこと">
+    <header><h2>対応が必要 <span class="num" id="ncount">0</span></h2><button class="fold" id="nfold" type="button" aria-expanded="true">折りたたむ</button></header>
+    <div class="nbody">
+      <ul class="attn" id="attn" hidden aria-live="polite"></ul>
+      <section class="recover" id="recover" hidden aria-live="polite"></section>
+      <section class="recover" id="srvrec" hidden aria-live="polite"></section>
+    </div>
+  </section>
+
+  <div class="layout">
+    <div>
+      <div class="board" id="board" aria-label="タブ"><div class="col"><div class="none"><div class="skel" style="width:60%"></div></div></div></div>
+      <div class="pair">
+        <section class="card"><h2>動いているサーバー <small id="svn"></small></h2><div class="list" id="servers"><div class="empty">確認しています…</div></div></section>
+        <section class="card"><h2>プロジェクト <small id="rpn"></small></h2><div class="list" id="repos"><div class="empty">確認しています…</div></div><details id="hiddenbox" hidden><summary id="hiddensum">非表示のプロジェクト</summary><div class="list" id="hiddenlist"></div></details></section>
+      </div>
+      <details class="closedbox" id="closedbox">
+        <summary>最近閉じたタブ <span class="num" id="cc" style="color:var(--faint)"></span></summary>
+        <div class="closed" id="closed"></div>
+      </details>
+    </div>
+
+    <aside class="side" aria-label="Mac の状態">
+      <section class="card cal" id="calcard" aria-label="予定"><h2>予定 <small id="calsub"></small></h2><div id="cal"><div class="skel" style="width:70%"></div></div></section>
+      <section class="card"><h2>Mac <small id="chip"></small></h2><div id="vitals"><div class="skel" style="width:80%"></div></div></section>
+      <section class="card more" aria-label="設定とステータス">
+        <details id="notebox"><summary id="notesum">通知</summary>
+          <div class="notes" id="notes"></div>
+          <button class="mini testbtn" id="notetest">テスト通知を送る</button>
+        </details>
+        <details><summary id="jobsum">常駐ジョブ</summary><div class="list" id="jobs"></div></details>
+        <details><summary id="toolsum">ツールのログイン</summary><div class="tools" id="tools"></div></details>
+      </section>
+    </aside>
+  </div>
+  <div class="foot">この Mac の中だけで動いています。記録は外へ送られません。<button type="button" id="attnrestore" hidden></button></div>
+</main>
+<div id="toast" role="status"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const CATS = [{ id: "hp", label: "HP制作" }, { id: "app", label: "アプリ制作" }, { id: "other", label: "その他" }];
+const label = (id) => (CATS.find((c) => c.id === id) || CATS[2]).label;
+let tabs = [], sys = null, query = "";
+
+function toast(msg, err) { const t = $("#toast"); t.textContent = msg; t.className = "show" + (err ? " err" : ""); clearTimeout(toast.h); toast.h = setTimeout(() => (t.className = ""), 2600); }
+async function api(url, method = "GET", body) {
+  const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || "失敗しました"); return d;
+}
+function ago(ts) {
+  const m = Math.max(0, Math.floor((Date.now() - ts) / 60000));
+  if (m < 1) return "いま"; if (m < 60) return `${m}分前`; const h = Math.floor(m / 60); return h < 24 ? `${h}時間前` : `${Math.floor(h / 24)}日前`;
+}
+
+/* ---------- 時刻(秒まで) ---------- */
+/* 時計の下の光の線: 1秒ごとに段階で進むのではなく、毎フレーム、なめらかに伸ばす(画面が見えていないときは、ブラウザが止める) */
+(function flow() {
+  const d = new Date(), el = document.querySelector(".clock");   // 線は .clock の ::before なので、変数も .clock に付ける(子に付けても、親の疑似要素には届かない)
+  if (el) el.style.setProperty("--s", ((d.getSeconds() * 1000 + d.getMilliseconds()) / 60000).toFixed(4));
+  requestAnimationFrame(flow);
+})();
+
+function tick() {
+  const d = new Date(), p = (n) => String(n).padStart(2, "0");
+  $("#clock").innerHTML = `${p(d.getHours())}:${p(d.getMinutes())}<i>:${p(d.getSeconds())}</i>`;   // 秒まで出す(数字の幅は、そろえてあるので、ぶれない)
+  $("#date").textContent = d.toLocaleDateString("ja-JP", { month: "long", day: "numeric", weekday: "short" });
+}
+
+
+/* ---------- 予定(Google カレンダー・見るだけ) ---------- */
+const hm = (ms) => new Date(ms).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit", hour12: false });
+function dayLabel(ms) {
+  const d = new Date(ms), t = new Date(); t.setHours(0, 0, 0, 0);
+  const diff = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - t) / 86400000);
+  return diff === 1 ? "明日" : diff === 2 ? "明後日" : d.toLocaleDateString("ja-JP", { month: "numeric", day: "numeric", weekday: "short" });
+}
+let calArmed = 0;
+function calConnectHtml(msg) {
+  return `<form class="calform" id="calform" autocomplete="off">
+    <p>Google カレンダーの予定を、ここに出します(見るだけ。予定の追加や変更は、しません)。</p>
+    <input id="calurl" type="password" placeholder="iCal 形式の非公開アドレスを貼る" aria-label="iCal 形式の非公開アドレス" spellcheck="false" autocomplete="off">
+    <button class="go" id="calgo" type="submit">つなぐ</button>
+    ${msg ? `<div class="calerr">${esc(msg)}</div>` : ""}
+    <details><summary>アドレスの探し方</summary><ol>
+      <li>Google カレンダーを開き、右上の歯車 → 設定</li>
+      <li>左の「マイカレンダーの設定」から、予定を出したいカレンダーを選ぶ</li>
+      <li>「iCal 形式の非公開アドレス」(秘密のアドレス)を、コピーして、上に貼る</li>
+    </ol><p style="margin-top:8px">このアドレスは、知っている人が誰でも予定を見られる鍵です。この Mac の中にだけ保存し、画面には出しません。</p></details>
+  </form>`;
+}
+async function loadCalendar() {
+  const box = $("#cal"); if (!box || box.dataset.busy) return;
+  if (box.querySelector("#calurl") && box.querySelector("#calurl").value) return;   // 貼っている途中は、画面を作り直さない
+  try {
+    const d = await api("/api/calendar");
+    if (!d.configured) { $("#calsub").textContent = ""; if (!box.querySelector("#calform")) box.innerHTML = calConnectHtml(); return; }
+    $("#calsub").textContent = d.ok && d.updated ? `${hm(d.updated)} 更新` : "";
+    const rows = d.today.map((e) => {
+      const t = e.allDay ? "終日" : `${hm(e.start)}`;
+      const up = d.upcoming && e.start === d.upcoming.start && e.title === d.upcoming.title && e.state === "later";
+      return `<div class="ev ${e.state}${up ? " next-up" : ""}"><span class="t">${e.state === "now" ? "いま" : t}</span><span class="ti" title="${esc(e.title)}">${esc(e.title)}</span>${e.location ? `<span class="lo">${esc(e.location)}</span>` : ""}</div>`;
+    }).join("");
+    const nextLine = !d.upcoming && d.next ? `<div class="calnext">次の予定: <b>${esc(dayLabel(d.next.start))} ${hm(d.next.start)}</b> ${esc(d.next.title)}</div>` : "";
+    box.innerHTML = (rows || `<div class="empty">今日の予定は、ありません</div>`) + (d.more ? `<div class="empty">ほか ${d.more}件</div>` : "") + nextLine
+      + (d.error ? `<div class="calerr">最新の予定を取得できませんでした(${esc(d.error)})。前に取得した内容を出しています</div>` : "")
+      + `<div class="calfoot"><span></span><button type="button" id="calclear">${calArmed > Date.now() ? "本当に解除する" : "つなぎ直す・解除"}</button></div>`;
+    const b = $("#calclear"); if (b && calArmed > Date.now()) b.classList.add("armed");
+  } catch { /* 画面の右上の「切断されています」が、知らせる */ }
+}
+document.addEventListener("submit", async (e) => {
+  if (e.target.id !== "calform") return; e.preventDefault();
+  const input = $("#calurl"), go = $("#calgo"), box = $("#cal"); const url = input.value.trim(); if (!url) return;
+  go.disabled = true; go.textContent = "確認しています…"; box.dataset.busy = "1";
+  try { await api("/api/calendar", "POST", { url }); input.value = ""; delete box.dataset.busy; box.innerHTML = ""; toast("つながりました"); }
+  catch (err) { delete box.dataset.busy; input.value = ""; box.innerHTML = calConnectHtml(err.message); }
+  loadCalendar();
+});
+document.addEventListener("click", async (e) => {
+  if (!e.target.closest("#calclear")) return;
+  if (calArmed < Date.now()) { calArmed = Date.now() + 4000; loadCalendar(); setTimeout(loadCalendar, 4100); return; }   // 1回目は、確認だけ(アプリの窓は、確認の窓を出せない)
+  calArmed = 0; try { await api("/api/calendar/clear", "POST", {}); $("#cal").innerHTML = ""; toast("解除しました"); } catch (err) { toast(err.message, true); } loadCalendar();
+});
+
+/* ---------- タブ ---------- */
+const isOpen = (t) => !t.closedAt;
+const busy = (t) => isOpen(t) && t.kind === "claude" && t.status === "busy";
+const stateOf = (t) => (busy(t) ? "作業中" : t.kind === "claude" ? "待機中" : t.running ? "実行中" : "待機中");
+const home = (p) => (p || "").replace(/^\/Users\/[^/]+/, "~");
+const subOf = (t) => (t.kind === "claude" ? t.topic || t.lastPrompt || home(t.cwd) : t.running ? `実行中: ${t.running}` : t.topic || home(t.cwd));
+const hay = (t) => [t.title, t.rawTitle, t.cwd, t.running, t.topic, t.lastPrompt, label(t.category)].join(" ").toLowerCase();
+const matches = (t) => !query || hay(t).includes(query);
+
+function tabRow(t) {
+  const w = busy(t);
+  return `<button class="tab ${w ? "work" : "live"}" data-focus="${esc(t.key)}" title="${esc(t.title)}&#10;${esc(subOf(t))}&#10;&#10;押すと、このターミナルが前に出ます">
+    <i class="dot"></i><span class="body"><span class="t">${t.pinned ? "★ " : ""}${esc(t.title)}</span><span class="s">${esc(subOf(t))}</span></span><span class="st">${stateOf(t)}</span></button>`;
+}
+function render() {
+  const open = tabs.filter(isOpen), shown = open.filter(matches);
+  const work = open.filter(busy).length, wait = open.filter((t) => t.kind === "claude" && !busy(t)).length;
+  $("#chips").innerHTML = `<span class="w"><b>${work}</b>作業中</span><span><b>${wait}</b>待機中</span><span><b>${open.length}</b>開いているタブ</span>`;
+  $("#board").innerHTML = CATS.map((c) => {
+    const mine = shown.filter((t) => t.category === c.id).sort((a, b) => (busy(b) ? 1 : 0) - (busy(a) ? 1 : 0) || (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+    return `<section class="col${mine.some(busy) ? " has-work" : ""}" aria-label="${esc(c.label)}"><header><h2>${esc(c.label)}</h2><span class="n num">${mine.length}</span><a class="go" href="/?cat=${c.id}">管理 →</a></header>
+      <div class="rows">${mine.map(tabRow).join("") || `<div class="none">${query ? "一致するタブはありません" : "開いているタブはありません"}</div>`}</div></section>`;
+  }).join("");
+  const closed = tabs.filter((t) => !isOpen(t)).filter(matches);
+  $("#cc").textContent = closed.length ? `(${closed.length})` : "";
+  $("#closed").innerHTML = closed.slice(0, 8).map((t) => `<div class="crow"><span class="t">${esc(t.title)}</span><span class="c">${esc(label(t.category))}</span><span class="a num">${ago(t.closedAt)}</span><button class="mini" data-restore="${esc(t.key)}">復元</button></div>`).join("") || `<div class="crow"><span class="t" style="color:var(--faint)">${query ? "一致するタブはありません" : "まだありません"}</span></div>`;
+  tick();
+}
+document.addEventListener("click", async (e) => {
+  const hd = e.target.closest("[data-hide]"), uh = e.target.closest("[data-unhide]");
+  if (hd || uh) {
+    const path = (hd || uh).dataset.hide || (hd || uh).dataset.unhide;
+    try { await api("/api/system/hide", "POST", { path, hidden: !!hd }); toast(hd ? "非表示にしました(下の「非表示のプロジェクト」から戻せます)" : "元に戻しました"); await loadSystem(); } catch (err) { toast(err.message, true); }
+    return;
+  }
+  const f = e.target.closest("[data-focus]"), r = e.target.closest("[data-restore]");
+  try {
+    if (f) { await api(`/api/tabs/${encodeURIComponent(f.dataset.focus)}/focus`, "POST", {}); toast("ターミナルを前に出しました"); }
+    if (r) { await api(`/api/tabs/${encodeURIComponent(r.dataset.restore)}/restore`, "POST", {}); toast("復元しました"); load(); }
+  } catch (err) { toast(err.message, true); }
+});
+
+
+/* ---------- 止まった会話の一括復元 ---------- */
+let rec = [], recArm = null;
+const dismissed = () => { try { return JSON.parse(localStorage.getItem("hub.recover.dismissed") || "[]"); } catch { return []; } };
+async function loadRecover() {
+  try { rec = (await api("/api/recover")).groups.filter((g) => !dismissed().includes(g.id)); renderRecover(); } catch {}
+}
+function renderRecover() {
+  const el = $("#recover"), g = rec[0]; el.hidden = !g; if (!g) return;
+  const d = new Date(g.at), hm = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`, n = g.items.length;
+  const armed = recArm && recArm.id === g.id && Date.now() < recArm.until;
+  el.innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+    <div class="rb"><div class="rt">${g.reason === "restart" ? `Mac の再起動のころ(${hm})に、` : `${hm} に、`}${n}件の Claude の会話が止まりました</div>
+      <div class="rs">続きから開き直せます(止まった瞬間の実行状態までは、戻りません)</div>
+      <div class="rc">${g.items.map((i) => `<span>${esc(i.title)}</span>`).join("")}</div></div>
+    <div class="ra"><button class="pbtn${armed ? " armed" : ""}" data-rec-restore="${esc(g.id)}">${armed ? `もう一度押すと、${n}つ開きます` : `${n}つの会話を復元`}</button><button class="gbtn" data-rec-dismiss="${esc(g.id)}" title="この通知を消します(記録は、タブの管理に残ります)">無視</button></div>`;
+}
+document.addEventListener("click", async (e) => {
+  const r = e.target.closest("[data-rec-restore]"), x = e.target.closest("[data-rec-dismiss]");
+  if (x) { localStorage.setItem("hub.recover.dismissed", JSON.stringify([...dismissed(), x.dataset.recDismiss].slice(-30))); await loadRecover(); return; }
+  if (!r) return;
+  const g = rec.find((q) => q.id === r.dataset.recRestore); if (!g) return;
+  if (!(recArm && recArm.id === g.id && Date.now() < recArm.until)) {   // 窓が複数開くので、「もう一度押す」の2段階にする
+    recArm = { id: g.id, until: Date.now() + 5000 }; renderRecover(); setTimeout(renderRecover, 5100); return;
+  }
+  recArm = null; r.disabled = true; r.textContent = "開いています…";
+  try { const out = await api("/api/recover/restore", "POST", { keys: g.items.map((i) => i.key) }); toast(`${out.opened}件を開きました${out.skipped ? `(${out.skipped}件は、すでに開いているため飛ばしました)` : ""}`); }
+  catch (err) { toast(err.message, true); }
+  await loadRecover(); load();
+});
+
+
+/* ---------- 再起動のあとの、開発サーバーの復元 ---------- */
+let srv = [], srvArm = null, srvGone = false;
+async function loadServers() {
+  try { srv = (await api("/api/servers/recover")).items; renderServers(); } catch {}
+}
+function renderServers() {
+  const el = $("#srvrec"); el.hidden = srvGone || !srv.length; if (el.hidden) return;
+  const ok = srv.filter((x) => x.safe), armed = srvArm && Date.now() < srvArm;
+  el.innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/></svg>
+    <div class="rb"><div class="rt">Mac の再起動で、${srv.length}件の開発サーバーが止まりました</div>
+      <div class="rs">それぞれの作業フォルダで、前と同じコマンドを、新しい Terminal のタブで起動します</div>
+      <div class="srvlist">${srv.map((x) => `<div class="srvrow"><span class="p num">:${x.port}</span><span class="nm">${esc(x.name)}<small title="${esc(x.command)}">${esc(x.command.split(/\s+/).slice(-3).join(" "))}</small></span>${x.safe ? `<button class="mini" data-srv-start="${esc(x.id)}">起動</button>` : `<span class="tag warn" title="${esc(x.command)}">手で起動してください</span>`}</div>`).join("")}</div></div>
+    <div class="ra">${ok.length ? `<button class="pbtn${armed ? " armed" : ""}" data-srv-all="1">${armed ? `もう一度押すと、${ok.length}つ開きます` : `${ok.length}つをまとめて起動`}</button>` : ""}<button class="gbtn" data-srv-dismiss="1" title="この通知を消します">無視</button></div>`;
+}
+document.addEventListener("click", async (e) => {
+  const one = e.target.closest("[data-srv-start]"), all = e.target.closest("[data-srv-all]"), no = e.target.closest("[data-srv-dismiss]");
+  if (!one && !all && !no) return;
+  try {
+    if (no) { await api("/api/servers/recover/dismiss", "POST", {}); srvGone = true; renderServers(); return; }
+    let ids;
+    if (one) ids = [one.dataset.srvStart];
+    else {
+      if (!(srvArm && Date.now() < srvArm)) { srvArm = Date.now() + 5000; renderServers(); setTimeout(renderServers, 5100); return; }   // 窓が複数開くので、2回押し
+      srvArm = null; ids = srv.filter((x) => x.safe).map((x) => x.id);
+    }
+    (one || all).disabled = true;
+    const out = await api("/api/servers/recover/start", "POST", { ids });
+    toast(`${out.started}件を起動しました(数秒後に、動いているサーバーに出ます)${out.skipped ? `。${out.skipped}件は、飛ばしました` : ""}`);
+    await new Promise((r) => setTimeout(r, 3500)); await loadServers(); loadSystem();
+  } catch (err) { toast(err.message, true); }
+});
+
+/* ---------- 通知の設定 ---------- */
+async function loadNotify() {
+  try {
+    const d = await api("/api/notify"), on = Object.values(d.config).filter(Boolean).length;
+    $("#notesum").innerHTML = `通知 <span class="num" style="color:var(--faint)">${on} / ${Object.keys(d.config).length} オン</span>`;
+    $("#notes").innerHTML = Object.keys(d.config).map((k) => `<label class="sw"><input type="checkbox" data-note="${esc(k)}" ${d.config[k] ? "checked" : ""}><i></i><span>${esc(d.labels[k])}</span></label>`).join("");
+  } catch {}
+}
+document.addEventListener("change", async (e) => {
+  const c = e.target.closest("[data-note]"); if (!c) return;
+  try { await api("/api/notify", "POST", { [c.dataset.note]: c.checked }); await loadNotify(); } catch (err) { toast(err.message, true); c.checked = !c.checked; }
+});
+$("#notetest").addEventListener("click", async () => {
+  try { const r = await api("/api/notify/test", "POST", {}); toast(r.ok ? "テスト通知を送りました。画面の右上に出ていますか?" : "通知を送れませんでした。Mac の「システム設定 → 通知」で、Script Editor の通知が許可されているか、確認してください", !r.ok); } catch (err) { toast(err.message, true); }
+});
+
+/* ---------- Mac ---------- */
+const GB = (n) => (n / 1e9 >= 100 ? Math.round(n / 1e9) : Math.round(n / 1e8) / 10);
+const hoursOf = (sec) => { const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600); return d ? `${d}日${h}時間` : `${h}時間`; };
+const high = (p) => (p >= 92 ? "crit" : p >= 80 ? "hi" : "");
+const low = (p) => (p <= 10 ? "crit" : p <= 20 ? "hi" : "ok");
+const meter = (name, pct, cls, note) => `<div class="meter"><div class="row"><span>${esc(name)}</span><b class="num">${pct}<small>%</small></b></div><div class="bar" role="img" aria-label="${esc(name)} ${pct}%"><i class="${cls}" style="width:${pct}%"></i></div><div class="note">${esc(note)}</div></div>`;
+
+/* バッテリーの持続時間: macOS が見積もった「残り時間」を、読みやすい形にする */
+const minOf = (s) => { const m = /^(\d+):(\d{2})$/.exec(s || ""); return m ? Number(m[1]) * 60 + Number(m[2]) : 0; };
+const durText = (min) => { const h = Math.floor(min / 60), m = min % 60; return h ? `${h}時間${String(m).padStart(2, "0")}分` : `${m}分`; };
+const clockText = (ms) => { const d = new Date(ms); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`; };
+function lifeOf(b, now = Date.now()) {
+  const macMin = minOf(b.remaining), est = !b.charging && !b.ac && !macMin && b.estimateMin > 0;     // macOS の見積もりがないときは、減り方からの予測を使う
+  const min = macMin || (est ? b.estimateMin : 0);
+  if (b.charging) {
+    if (b.pct >= 100 || b.state === "charged") return { main: "充電が完了しました", sub: "", cls: "ok" };
+    return min ? { main: `満充電まで ${durText(min)}`, sub: `${clockText(now + min * 60000)} ごろ`, cls: "ok" } : { main: "充電中", sub: "完了までの時間を計算中…", cls: "ok" };
+  }
+  if (b.ac) return { main: "電源につながっています", sub: "", cls: "" };
+  if (min) return { main: `あと ${durText(min)}`, sub: `${clockText(now + min * 60000)} ごろまで${est ? "(減り方からの予測)" : ""}`, cls: b.pct <= 10 ? "crit" : b.pct <= 20 ? "hi" : "" };
+  return { main: "残り時間を計算中…", sub: "電源を抜いてから、数分かかります", cls: "" };
+}
+function batteryBlock(b) {
+  const L = lifeOf(b), note = b.charging ? "充電中" : b.ac ? "" : "バッテリーで動作中";
+  return `<div class="meter batt"><div class="row"><span>バッテリー</span><b class="num">${b.pct}<small>%</small></b></div>
+    <div class="life ${L.cls}"><strong>${esc(L.main)}</strong>${L.sub ? `<small>${esc(L.sub)}</small>` : ""}</div>
+    <div class="bar" role="img" aria-label="バッテリー ${b.pct}%"><i class="${low(b.pct)}" style="width:${b.pct}%"></i></div>${note ? `<div class="note">${esc(note)}</div>` : ""}</div>`;
+}
+
+const goneKey = "hub.attn.gone";
+const readGone = () => { try { const a = JSON.parse(localStorage.getItem(goneKey) || "[]"); return Array.isArray(a) ? a.filter((x) => typeof x === "string") : []; } catch { return []; } };
+const writeGone = (a) => localStorage.setItem(goneKey, JSON.stringify(a.slice(-40)));
+document.addEventListener("click", (e) => {
+  const x = e.target.closest("[data-attn-x]"), r = e.target.closest("#attnrestore");
+  if (x) { writeGone([...new Set([...readGone(), x.dataset.attnX])]); renderSystem(); toast("通知を消しました(状況が変わると、また出ます)"); }
+  if (r) { writeGone([]); renderSystem(); }
+});
+
+function renderSystem() {
+  if (!sys) return;
+  const b = sys.battery, d = sys.disk;
+  $("#chip").textContent = `${sys.chip || ""} · 起動して ${hoursOf(sys.uptime)}`;
+  $("#vitals").innerHTML =
+    meter("CPU", sys.cpu.pct, high(sys.cpu.pct), `負荷 ${sys.cpu.load.join(" / ")} · ${sys.cores}コア`) +
+    meter("メモリ", sys.mem.pct, high(sys.mem.pct), `${GB(sys.mem.used)} / ${GB(sys.mem.total)} GB`) +
+    (d ? meter("ディスク", d.pct, high(d.pct), `空き ${GB(d.avail)} GB / ${GB(d.total)} GB`) : "") +
+    (b ? batteryBlock(b) : "");
+
+  // 注意: あるときだけ出す。色だけでなく、文でも伝える
+  const al = [];      // [種類, 色, 文]  種類は、「消した」の記録に使う(重さが変わったら、別の通知として、また出る)
+  if (b && !b.charging && !b.ac && b.pct <= 20) { const L = lifeOf(b); al.push([b.pct <= 10 ? "battery:crit" : "battery:warn", b.pct <= 10 ? "bad" : "", `バッテリーの残りが ${b.pct}% です${/^あと/.test(L.main) ? `(${L.main})` : ""}。充電してください`]); }
+  if (d && d.pct >= 90) al.push([d.pct >= 95 ? "disk:crit" : "disk:warn", d.pct >= 95 ? "bad" : "", `ディスクの空きが少なくなっています(空き ${GB(d.avail)} GB)`]);
+  if (sys.mem.pct >= 90) al.push(["mem", "", `メモリの使用が ${sys.mem.pct}% です`]);
+  const failed = (sys.agents || []).filter((a) => a.failed);
+  if (failed.length) al.push(["agents:" + failed.map((a) => a.label).sort().join(","), "bad", `常駐ジョブが失敗しています: ${failed.map((a) => a.label).join("、")}`]);
+  const dirty = (sys.repos || []).filter((r) => r.changed >= 20);
+  if (dirty.length) al.push(["dirty:" + dirty.map((r) => r.path).sort().join(","), "", `未保存の変更が多いプロジェクト: ${dirty.map((r) => `${r.name}(${r.changed}件)`).join("、")}`]);
+  const ahead = (sys.repos || []).filter((r) => r.ahead > 0);
+  if (ahead.length) al.push(["ahead:" + ahead.map((r) => r.path).sort().join(","), "", `GitHub に未送信: ${ahead.map((r) => `${r.name}(${r.ahead}件)`).join("、")}`]);
+  // 条件が消えた通知は、「消した」の記録からも外す(また起きたときは、もう一度、出る)
+  const keep = new Set(al.map((x) => x[0])), gone = readGone().filter((k) => keep.has(k)); if (gone.length !== readGone().length) writeGone(gone);
+  const shownAl = al.filter((x) => !gone.includes(x[0]));
+  $("#attnrestore").hidden = gone.length === 0; $("#attnrestore").textContent = `消した通知 ${gone.length}件を戻す`;
+  const at = $("#attn"); at.hidden = !shownAl.length;
+  at.innerHTML = shownAl.map(([id, k, t]) => `<li class="${k}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3zM12 10v5M12 18h.01"/></svg><span class="tx">${esc(t)}</span><button class="x" type="button" data-attn-x="${esc(id)}" aria-label="この通知を消す" title="この通知を消す(状況が変われば、また出ます)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></li>`).join("");
+
+  const sv = (sys.ports || []).slice(0, 6), svAll = (sys.ports || []).length;
+  $("#svn").textContent = svAll ? `${svAll}件` : "";
+  $("#servers").innerHTML = sv.map((p) => `<a class="item" href="${esc(p.url)}" target="_blank" rel="noopener" title="ブラウザで開きます"><span class="p num">:${p.port}</span><span class="w"><b>${esc(p.cwd.split("/").slice(-1)[0] || p.cmd)}</b><small>${esc(p.cwd)}</small></span><span class="go">開く ↗</span></a>`).join("") || `<div class="empty">動いているサーバーはありません</div>`;
+  if (svAll > 6) $("#servers").insertAdjacentHTML("beforeend", `<div class="empty">ほか ${svAll - 6} 件</div>`);
+
+  const rp = (sys.repos || []).slice(0, 6), rpAll = (sys.repos || []).length;
+  $("#rpn").textContent = rpAll ? `${rpAll}件` : "";
+  $("#repos").innerHTML = rp.map((r) => `<div class="item"><span class="w"><b>${esc(r.name)} <span style="color:var(--faint);font-weight:400;font-size:12px">${esc(r.branch)}</span></b><small>${esc(r.lastCommit || "コミットなし")}${r.lastCommitAt ? " · " + ago(r.lastCommitAt) : ""}</small></span>
+    ${r.ahead ? `<span class="tag warn" title="GitHub に、まだ送っていないコミット">未送信 ${r.ahead}</span>` : ""}<span class="tag ${r.changed ? (r.changed >= 20 ? "bad" : "warn") : "ok"}" title="まだコミットしていない変更のあるファイル">${r.changed ? "変更 " + r.changed : "きれい"}</span><button class="mini hide" data-hide="${esc(r.path)}" title="一覧と注意に出さなくします(あとで戻せます。ファイルは消えません)">非表示</button></div>`).join("") || `<div class="empty">git のプロジェクトが見つかりません</div>`;
+  if (rpAll > 6) $("#repos").insertAdjacentHTML("beforeend", `<div class="empty">ほか ${rpAll - 6} 件</div>`);
+
+  const hd = sys.hidden || [];
+  $("#hiddenbox").hidden = !hd.length;
+  $("#hiddensum").innerHTML = `非表示のプロジェクト <span class="num" style="color:var(--faint)">${hd.length}</span>`;
+  $("#hiddenlist").innerHTML = hd.map((r) => `<div class="item"><span class="w"><b>${esc(r.name)}</b><small>${esc(r.path)}</small></span><button class="mini" data-unhide="${esc(r.path)}">戻す</button></div>`).join("");
+
+  const jb = sys.agents || [], run = jb.filter((a) => a.running).length;
+  $("#jobsum").innerHTML = `常駐ジョブ <span class="num" style="color:var(--faint)">${run} / ${jb.length} 動作中</span>`;
+  $("#jobs").innerHTML = jb.map((a) => `<div class="item"><span class="w"><small style="font-size:12.5px;color:var(--sub)" title="${esc(a.label)}">${esc(a.label)}</small></span><span class="tag ${a.failed ? "bad" : a.running ? "ok" : ""}">${a.failed ? "失敗" : a.running ? "動作中" : a.loaded ? "待機" : "未登録"}</span></div>`).join("") || `<div class="empty">なし</div>`;
+  tick();
+}
+
+async function load() {
+  try { const d = await api("/api/tabs"); tabs = [...d.open, ...d.closed]; render(); setLive(true); }
+  catch { setLive(false); }
+}
+async function loadSystem() {
+  try { sys = await api("/api/system"); renderSystem(); }
+  catch { const at = $("#attn"); at.hidden = false; at.innerHTML = `<li>Mac の状態を読めませんでした</li>`; }
+}
+async function loadTools() {
+  try {
+    const list = await api("/api/tabs/tools"), ok = list.filter((x) => x.state === "ok").length;
+    $("#toolsum").innerHTML = `ツールのログイン <span class="num" style="color:var(--faint)">${ok} / ${list.length}</span>`;
+    $("#tools").innerHTML = list.map((x) => `<span class="tag ${x.state === "ok" ? "ok" : x.state === "no" ? "warn" : ""}" title="${esc(x.detail || "")}">${x.state === "ok" ? "✔ " : x.state === "no" ? "! " : "? "}${esc(x.id)}</span>`).join("");
+  } catch { $("#tools").innerHTML = `<span class="empty">確認できませんでした</span>`; }
+}
+
+/* ---------- 接続の表示・「対応が必要」の帯 ---------- */
+function setLive(ok) { $("#live").classList.toggle("off", !ok); $("#livetx").textContent = ok ? "接続中" : "切断されています"; }
+const foldKey = "hub.notices.folded";
+function syncNotices() {
+  const n = ($("#attn").hidden ? 0 : $("#attn").children.length) + ($("#recover").hidden ? 0 : 1) + ($("#srvrec").hidden ? 0 : 1);
+  $("#notices").hidden = n === 0; $("#ncount").textContent = n;
+  const f = localStorage.getItem(foldKey) === "1";
+  $("#notices").classList.toggle("folded", f); $("#nfold").textContent = f ? "開く" : "折りたたむ"; $("#nfold").setAttribute("aria-expanded", String(!f));
+}
+$("#nfold").addEventListener("click", () => { localStorage.setItem(foldKey, localStorage.getItem(foldKey) === "1" ? "0" : "1"); syncNotices(); });
+const nobs = new MutationObserver(syncNotices);
+["#attn", "#recover", "#srvrec"].forEach((sel) => nobs.observe($(sel), { attributes: true, attributeFilter: ["hidden"], childList: true }));
+
+/* ---------- 画面の更新: 開いたままの窓が、古い画面のままにならないようにする ---------- */
+let buildV = null;
+async function checkBuild() {
+  try {
+    const v = (await api("/api/build")).v;
+    if (buildV === null) buildV = v;
+    else if (v !== buildV && !(document.activeElement && document.activeElement.tagName === "INPUT" && document.activeElement.value)) location.reload();
+  } catch {}
+}
+checkBuild(); setInterval(checkBuild, 8000);
+
+/* ---------- 検索: ホームの上で、そのまま絞り込む。Enter で、先頭のタブを前に出す ---------- */
+const q = $("#q");
+q.addEventListener("input", () => { query = q.value.trim().toLowerCase(); render(); });
+$("#find").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (Date.now() - (q._ime || 0) < 150) return;      // 日本語入力の「変換の確定」の Enter では、動かさない
+  const first = tabs.filter(isOpen).filter(matches)[0];
+  if (!first) { if (query) toast("一致するタブはありません", true); return; }
+  try { await api(`/api/tabs/${encodeURIComponent(first.key)}/focus`, "POST", {}); toast(`「${first.title}」を前に出しました`); } catch (err) { toast(err.message, true); }
+});
+q.addEventListener("compositionend", () => { q._ime = Date.now(); });
+q.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.isComposing || e.keyCode === 229)) e.preventDefault();
+  if (e.key === "Escape" && !e.isComposing) { if (q.value) { q.value = ""; query = ""; render(); } else q.blur(); }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "/" && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName) && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); q.focus(); q.select(); }
+});
+const pre = new URLSearchParams(location.search).get("q"); if (pre) { q.value = pre.slice(0, 200); query = q.value.trim().toLowerCase(); }
+
+tick(); setInterval(tick, 1000);
+load(); setInterval(() => { if (!document.hidden) load(); }, 3000);
+loadSystem(); setInterval(() => { if (!document.hidden) loadSystem(); }, 5000);
+loadRecover(); setInterval(() => { if (!document.hidden) loadRecover(); }, 5000);
+loadServers(); setInterval(() => { if (!document.hidden) loadServers(); }, 8000);
+loadNotify();
+loadTools(); setInterval(() => { if (!document.hidden) loadTools(); }, 60000);
+loadCalendar(); setInterval(() => { if (!document.hidden) loadCalendar(); }, 30000);   // サーバーは、5分ごとにしか、Google に取りに行かない
+</script>
+</body>
+</html>

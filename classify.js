@@ -46,12 +46,21 @@ function score(rules, fields) {
 const MIN_SCORE = 3;   // これ以上の点数がないと、分類しない
 const MIN_MARGIN = 2;  // もう一方との差が、これ以上ないと、分類しない(迷うときは「その他」)
 
-function classify({ title, topic } = {}) {
+// learned: 手で動かした分類から覚えた言葉の点数(learn.js の score の結果)。なくてもよい
+function classify({ title, topic } = {}, learned) {
   const fields = [norm(title), norm(topic).slice(0, 600)];
   const hp = score(HPR, fields), app = score(APPR, fields);
+  if (learned) { hp.total += learned.hp || 0; app.total += learned.app || 0; }
   const [best, other, cat] = hp.total >= app.total ? [hp, app, "hp"] : [app, hp, "app"];
   if (best.total < MIN_SCORE || best.total - other.total < MIN_MARGIN) return { cat: "other", why: "", hp: hp.total, app: app.total };
-  return { cat, why: best.words.map((w) => `「${w}」`).join("") + "を含むため", hp: hp.total, app: app.total };
+  // 理由に出す言葉: 組み込みの言葉を先に、覚えた言葉をあとに(合わせて3つまで)
+  const mine = learned ? learned.words.filter(([, c]) => c === cat).map(([w]) => w) : [];
+  const shown = [...best.words, ...mine].slice(0, 3);
+  const usedLearned = mine.some((w) => shown.includes(w));
+  return { cat, why: shown.map((w) => `「${w}」`).join("") + "を含むため" + (usedLearned ? "(手で動かした分類から学習)" : ""), hp: hp.total, app: app.total };
 }
 
-module.exports = { classify, MIN_SCORE, MIN_MARGIN };
+// 組み込みの言葉に、すでに入っているか(学習で、二重に数えないため)
+const isBuiltin = (w) => HPR.some((r) => r.re.test(w)) || APPR.some((r) => r.re.test(w));
+
+module.exports = { classify, isBuiltin, MIN_SCORE, MIN_MARGIN };
