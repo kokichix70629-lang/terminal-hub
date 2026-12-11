@@ -307,6 +307,54 @@
   .board { margin-bottom:0; }
   .foot, details#closedbox > summary { color:var(--faint); }
   @media (max-width:820px) { .recover { align-items:flex-start; } }   /* 狭い幅では、縦に並べて、左にそろえる */
+
+  /* ---- 起動台 ---- */
+  .dock { margin-top:14px; }
+  .dock h2 .mini { margin-left:auto; height:26px; padding:0 11px; font-size:12px; }
+  .dock h2 small { margin-left:0; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:10px; }
+  .tile { position:relative; display:flex; flex-direction:column; gap:3px; padding:12px 14px 11px; border:1px solid var(--edge); border-radius:12px; background:rgba(255,255,255,.025); min-width:0; transition:border-color .18s, background .18s; }
+  .tile:hover { border-color:var(--line2); background:rgba(255,255,255,.04); }
+  .tile .th { display:flex; align-items:center; gap:8px; min-width:0; }
+  .tile .th b { font-weight:600; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tile .td { color:var(--faint); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tile .tc { color:var(--sub); font:12px ui-monospace, Menlo, monospace; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-height:17px; }
+  .tile .ta { display:flex; align-items:center; gap:6px; margin-top:8px; }
+  .tile .go { height:30px; padding:0 14px; border-radius:8px; background:var(--accent); color:#06150e; font-weight:650; font-size:13px; box-shadow:0 0 18px -7px var(--glow); transition:filter .15s, transform .12s; }
+  .tile .go:hover { filter:brightness(1.1); } .tile .go:active { transform:translateY(1px) scale(.985); }
+  .tile .go:disabled { opacity:.45; cursor:default; box-shadow:none; }
+  .tile .sm { margin-left:auto; display:flex; gap:2px; }
+  .tile .sm button { height:26px; padding:0 8px; border-radius:7px; color:var(--faint); font-size:12px; } .tile .sm button:hover { color:var(--text); background:rgba(255,255,255,.07); }
+  .tile .sm button.armed { color:var(--danger); background:rgba(255,123,123,.12); }
+  .tile .up { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; color:var(--accent); flex:none; margin-left:auto; }
+  .tile .up::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--accent); box-shadow:0 0 8px var(--accent); animation:pulse2 2.4s ease-in-out infinite; }
+  .tile.up-on { border-color:var(--accent-line); background:linear-gradient(90deg, rgba(61,220,151,.09), rgba(255,255,255,.02) 70%); }
+  .tile.gone .td { color:var(--warn); }
+  .dockhint { color:var(--sub); font-size:12.5px; line-height:1.7; margin:0 0 10px; }
+  .dockhint b { color:var(--text); font-weight:600; }
+  .sugg { display:flex; flex-wrap:wrap; gap:8px; }
+  .sugg button { display:flex; flex-direction:column; align-items:flex-start; gap:1px; padding:8px 12px; border:1px dashed var(--line2); border-radius:10px; min-width:0; max-width:100%; }
+  .sugg button:hover { border-color:var(--accent-line); background:var(--accent-soft); }
+  .sugg b { font-size:13px; font-weight:600; } .sugg small { color:var(--faint); font:11.5px ui-monospace, Menlo, monospace; }
+  .dockform { margin-top:12px; padding:14px; border:1px solid var(--accent-line); border-radius:12px; background:linear-gradient(180deg, var(--accent-soft), rgba(61,220,151,.02)); display:grid; grid-template-columns:1fr 1fr; gap:10px 12px; }
+  .dockform label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--sub); min-width:0; }
+  .dockform label.wide { grid-column:1 / -1; }
+  .dockform input { height:36px; background:rgba(255,255,255,.04); color:var(--text); border:1px solid var(--edge); border-radius:9px; padding:0 12px; font:inherit; font-size:13px; min-width:0; }
+  .dockform input.mono { font-family:ui-monospace, Menlo, monospace; font-size:12.5px; }
+  .dockform input:focus { outline:none; border-color:var(--accent-line); box-shadow:0 0 0 3px var(--accent-soft); }
+  .dockform .row { grid-column:1 / -1; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .dockform .row .save { height:34px; padding:0 18px; border-radius:9px; background:var(--accent); color:#06150e; font-weight:650; }
+  .dockform .row .save:disabled { opacity:.55; }
+  .dockform .row .cancel { height:34px; padding:0 14px; border-radius:9px; border:1px solid var(--line2); color:var(--sub); } .dockform .row .cancel:hover { background:var(--hover); color:var(--text); }
+  .dockform .err { color:var(--warn); font-size:12.5px; } .dockform .tip { color:var(--faint); font-size:12px; }
+  .item { position:relative; }
+  /* プロジェクトの行の操作は、マウスを乗せたとき、行の右に重ねて出す(普段は、行の幅を取らない) */
+  .item .acts { position:absolute; right:6px; top:50%; transform:translateY(-50%); display:none; align-items:center; gap:6px; padding:4px 4px 4px 34px; background:linear-gradient(90deg, transparent, #12161d 30px); border-radius:0 9px 9px 0; }
+  .item:hover .acts, .item:focus-within .acts { display:flex; }
+  .item .acts .mini { height:26px; padding:0 9px; font-size:12px; color:var(--sub); background:rgba(255,255,255,.04); }
+  .item .acts .mini:hover { color:var(--text); }
+  .item .acts .hide { opacity:1; }
+  @media (max-width:640px) { .dockform { grid-template-columns:1fr; } .tiles { grid-template-columns:1fr; } .item { flex-wrap:wrap; } .item .acts { position:static; display:flex; transform:none; flex-basis:100%; padding:2px 0 0; background:none; } }
   @media (max-width:1080px) { .side { position:static; max-height:none; overflow:visible; } .layout { grid-template-columns:1fr; } .side { display:grid; grid-template-columns:1fr 1fr; } .side .card:first-child { grid-column:1 / -1; } }
   @media (max-width:820px) { .board { grid-template-columns:1fr; } .top { flex-wrap:wrap; } .search { order:3; max-width:none; flex-basis:100%; margin:0; } .side { grid-template-columns:1fr; } .pair { grid-template-columns:1fr; } main { padding:16px 16px 48px; } }
   @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
@@ -347,6 +395,11 @@
   <div class="layout">
     <div>
       <div class="board" id="board" aria-label="タブ"><div class="col"><div class="none"><div class="skel" style="width:60%"></div></div></div></div>
+      <section class="card dock" id="dock" aria-label="起動台">
+        <h2>起動台 <small id="docksub"></small><button class="mini" id="dockadd" type="button">＋ 追加</button></h2>
+        <div class="tiles" id="tiles"><div class="skel" style="width:50%"></div></div>
+        <div id="dockform"></div>
+      </section>
       <div class="pair">
         <section class="card"><h2>動いているサーバー <small id="svn"></small></h2><div class="list" id="servers"><div class="empty">確認しています…</div></div></section>
         <section class="card"><h2>プロジェクト <small id="rpn"></small></h2><div class="list" id="repos"><div class="empty">確認しています…</div></div><details id="hiddenbox" hidden><summary id="hiddensum">非表示のプロジェクト</summary><div class="list" id="hiddenlist"></div></details></section>
@@ -458,6 +511,88 @@ document.addEventListener("click", async (e) => {
   if (!e.target.closest("#calclear")) return;
   if (calArmed < Date.now()) { calArmed = Date.now() + 4000; loadCalendar(); setTimeout(loadCalendar, 4100); return; }   // 1回目は、確認だけ(アプリの窓は、確認の窓を出せない)
   calArmed = 0; try { await api("/api/calendar/clear", "POST", {}); $("#cal").innerHTML = ""; toast("解除しました"); } catch (err) { toast(err.message, true); } loadCalendar();
+});
+
+
+/* ---------- 起動台(よく使う作業を、ボタン1つで、新しい Terminal のタブに起動する) ---------- */
+let dock = [], dockOpen = null, dockSugg = null, dockBusy = false, dockArm = { id: "", until: 0 };
+async function loadDock() {
+  if (dockBusy) return;
+  try { dock = (await api("/api/launchers")).items; renderDock(); } catch { /* 右上の「切断されています」が知らせる */ }
+}
+function tileHtml(it) {
+  const armed = dockArm.id === it.id && dockArm.until > Date.now();
+  return `<div class="tile${it.running ? " up-on" : ""}${it.exists ? "" : " gone"}" data-id="${esc(it.id)}">
+    <div class="th"><b title="${esc(it.name)}">${esc(it.name)}</b>${it.running ? `<a class="up" href="http://localhost:${it.running.port}" target="_blank" rel="noopener" title="ブラウザで開きます">:${it.running.port} 起動中</a>` : ""}</div>
+    <div class="td" title="${esc(it.dir)}">${it.exists ? esc(it.dir) : "フォルダが見つかりません · " + esc(it.dir)}</div>
+    <div class="tc" title="${esc(it.command)}">${it.command ? esc(it.command) : "(フォルダを開くだけ)"}</div>
+    <div class="ta"><button class="go" data-launch="${esc(it.id)}"${it.exists ? "" : " disabled"}>▶ 起動</button>
+      <span class="sm"><button data-dedit="${esc(it.id)}" title="編集">編集</button><button data-ddel="${esc(it.id)}" class="${armed ? "armed" : ""}" title="登録を削除します(フォルダやファイルは、消えません)">${armed ? "本当に削除" : "削除"}</button></span></div></div>`;
+}
+function formHtml(it, err) {
+  const v = it || { name: "", dir: "", command: "" };
+  const dirs = (sys && sys.repos || []).map((r) => `<option value="${esc(r.path)}">`).join("");
+  return `<form class="dockform" id="dform" autocomplete="off" data-id="${esc(it && it.id || "")}">
+    <label>名前<input name="name" maxlength="40" value="${esc(v.name)}" placeholder="例: HPのサイト" required></label>
+    <label>フォルダ(ホームの中)<input name="dir" list="dockdirs" value="${esc(v.dir)}" placeholder="~/my-site" spellcheck="false" required></label>
+    <label class="wide">コマンド(空なら、フォルダを開くだけ)<input class="mono" name="command" maxlength="400" value="${esc(v.command)}" placeholder="例: npm run dev" spellcheck="false"></label>
+    <datalist id="dockdirs">${dirs}</datalist>
+    <div class="row"><button class="save" type="submit">${it ? "保存" : "登録する"}</button><button class="cancel" type="button" data-dcancel>やめる</button><span class="tip" id="dtip">フォルダを入れると、コマンドの候補を、入れます</span>${err ? `<span class="err">${esc(err)}</span>` : ""}</div>
+  </form>`;
+}
+function renderDock() {
+  $("#docksub").textContent = dock.length ? `${dock.length}件` : "";
+  const box = $("#tiles");
+  if (dock.length) box.innerHTML = dock.map(tileHtml).join("");
+  else {
+    const repos = (sys && sys.repos || []).slice(0, 3);
+    box.innerHTML = `<div class="dockhint">よく使う作業を登録すると、<b>ボタン1つで</b>、新しい Terminal のタブに起動できます。再起動のあとの立ち上げが、1回で済みます。</div>` +
+      (repos.length ? `<div class="sugg">${repos.map((r) => `<button type="button" data-dockadd="${esc(r.path)}"><b>${esc(r.name)}</b><small>${esc(r.path)}</small></button>`).join("")}</div>` : "");
+  }
+  const f = $("#dockform");
+  if (dockOpen === null) f.innerHTML = "";
+  else if (!f.querySelector("#dform") || f.querySelector("#dform").dataset.id !== (dockOpen === "new" ? "" : dockOpen)) f.innerHTML = formHtml(dockOpen === "new" ? dockSugg : dock.find((x) => x.id === dockOpen));
+}
+function openForm(which, prefill) { dockOpen = which; dockSugg = prefill || null; $("#dockform").innerHTML = ""; renderDock(); const f = $("#dform"); if (f) { f.scrollIntoView({ block: "nearest", behavior: "smooth" }); (prefill ? f.querySelector("[name=command]") : f.querySelector("[name=name]")).focus(); } }
+async function suggestFor(dir) {   // フォルダから、名前とコマンドの候補を、入れる(すでに入っているものは、触らない)
+  const f = $("#dform"); if (!f || !dir.trim()) return;
+  try {
+    const r = await api("/api/launchers/suggest?dir=" + encodeURIComponent(dir.trim()));
+    const cmd = f.querySelector("[name=command]"), nm = f.querySelector("[name=name]");
+    if (!cmd.value) { cmd.value = r.command; $("#dtip").textContent = `おすすめ: ${r.label}(変えられます)`; }
+    if (!nm.value) nm.value = dir.trim().replace(/\/+$/, "").split("/").pop();
+  } catch (e) { $("#dtip").textContent = e.message; }
+}
+$("#dockadd").addEventListener("click", () => openForm(dockOpen === "new" ? null : "new"));
+document.addEventListener("focusout", (e) => { if (e.target.matches && e.target.matches("#dform [name=dir]")) suggestFor(e.target.value); });
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.closest && e.target.closest("#dform") && (e.isComposing || e.keyCode === 229)) e.preventDefault(); });   // 日本語の変換の確定の Enter では、送らない
+document.addEventListener("submit", async (e) => {
+  if (e.target.id !== "dform") return; e.preventDefault();
+  const f = e.target, id = f.dataset.id, body = { name: f.name.value, dir: f.dir.value, command: f.command.value };
+  const btn = f.querySelector(".save"); btn.disabled = true; dockBusy = true;
+  try { await api(id ? "/api/launchers/" + id : "/api/launchers", "POST", body); dockOpen = null; dockSugg = null; dockBusy = false; toast(id ? "保存しました" : "登録しました"); await loadDock(); }
+  catch (err) { dockBusy = false; btn.disabled = false; let t = f.querySelector(".err"); if (!t) { t = document.createElement("span"); t.className = "err"; f.querySelector(".row").appendChild(t); } t.textContent = err.message; }
+});
+document.addEventListener("click", async (e) => {
+  const t = e.target.closest("[data-launch],[data-dedit],[data-ddel],[data-dcancel],[data-dockadd],[data-open]"); if (!t) return;
+  try {
+    if (t.dataset.launch) {
+      t.disabled = true; const r = await api(`/api/launchers/${t.dataset.launch}/run`, "POST", {});
+      toast(r.how === "focused" ? "すでに開いているタブを、前に出しました" : "新しい Terminal のタブで、起動しました"); setTimeout(() => { t.disabled = false; loadDock(); }, 2500); setTimeout(loadDock, 8000);
+    } else if (t.dataset.dedit) openForm(t.dataset.dedit);
+    else if (t.dataset.dcancel !== undefined) { dockOpen = null; dockSugg = null; renderDock(); }
+    else if (t.dataset.ddel) {
+      if (dockArm.id !== t.dataset.ddel || dockArm.until < Date.now()) { dockArm = { id: t.dataset.ddel, until: Date.now() + 4000 }; renderDock(); setTimeout(renderDock, 4100); return; }   // 1回目は、確認だけ(アプリの窓は、確認の窓を出せない)
+      dockArm = { id: "", until: 0 }; await api(`/api/launchers/${t.dataset.ddel}/delete`, "POST", {}); toast("登録を削除しました"); await loadDock();
+    } else if (t.dataset.dockadd) {
+      let sg = {}; try { sg = await api("/api/launchers/suggest?dir=" + encodeURIComponent(t.dataset.dockadd)); } catch {}
+      openForm("new", { name: t.dataset.dockadd.replace(/\/+$/, "").split("/").pop(), dir: t.dataset.dockadd, command: sg.command || "" });
+      if (sg.label) $("#dtip").textContent = `おすすめ: ${sg.label}(変えられます)`;
+    } else if (t.dataset.open) {
+      const r = await api("/api/open", "POST", { path: t.dataset.path, how: t.dataset.open });
+      toast(t.dataset.open === "finder" ? "Finder で開きました" : r.how === "focused" ? "すでに開いているタブを、前に出しました" : "新しい Terminal のタブで、claude を起動しました");
+    }
+  } catch (err) { toast(err.message, true); if (t.dataset.launch) t.disabled = false; }
 });
 
 /* ---------- タブ ---------- */
@@ -656,7 +791,7 @@ function renderSystem() {
   const rp = (sys.repos || []).slice(0, 6), rpAll = (sys.repos || []).length;
   $("#rpn").textContent = rpAll ? `${rpAll}件` : "";
   $("#repos").innerHTML = rp.map((r) => `<div class="item"><span class="w"><b>${esc(r.name)} <span style="color:var(--faint);font-weight:400;font-size:12px">${esc(r.branch)}</span></b><small>${esc(r.lastCommit || "コミットなし")}${r.lastCommitAt ? " · " + ago(r.lastCommitAt) : ""}</small></span>
-    ${r.ahead ? `<span class="tag warn" title="GitHub に、まだ送っていないコミット">未送信 ${r.ahead}</span>` : ""}<span class="tag ${r.changed ? (r.changed >= 20 ? "bad" : "warn") : "ok"}" title="まだコミットしていない変更のあるファイル">${r.changed ? "変更 " + r.changed : "きれい"}</span><button class="mini hide" data-hide="${esc(r.path)}" title="一覧と注意に出さなくします(あとで戻せます。ファイルは消えません)">非表示</button></div>`).join("") || `<div class="empty">git のプロジェクトが見つかりません</div>`;
+    ${r.ahead ? `<span class="tag warn" title="GitHub に、まだ送っていないコミット">未送信 ${r.ahead}</span>` : ""}<span class="tag ${r.changed ? (r.changed >= 20 ? "bad" : "warn") : "ok"}" title="まだコミットしていない変更のあるファイル">${r.changed ? "変更 " + r.changed : "きれい"}</span><span class="acts"><button class="mini" data-open="claude" data-path="${esc(r.path)}" title="このフォルダで、新しい Terminal のタブを開き、claude を起動します">Claude</button><button class="mini" data-open="finder" data-path="${esc(r.path)}" title="Finder で開きます">Finder</button><button class="mini" data-dockadd="${esc(r.path)}" title="起動台に登録します">＋起動台</button><button class="mini hide" data-hide="${esc(r.path)}" title="一覧と注意に出さなくします(あとで戻せます。ファイルは消えません)">非表示</button></span></div>`).join("") || `<div class="empty">git のプロジェクトが見つかりません</div>`;
   if (rpAll > 6) $("#repos").insertAdjacentHTML("beforeend", `<div class="empty">ほか ${rpAll - 6} 件</div>`);
 
   const hd = sys.hidden || [];
@@ -675,7 +810,7 @@ async function load() {
   catch { setLive(false); }
 }
 async function loadSystem() {
-  try { sys = await api("/api/system"); renderSystem(); }
+  try { sys = await api("/api/system"); renderSystem(); if (!dock.length && dockOpen === null) renderDock(); }   // 起動台の「おすすめ」は、プロジェクトの一覧から作る
   catch { const at = $("#attn"); at.hidden = false; at.innerHTML = `<li>Mac の状態を読めませんでした</li>`; }
 }
 async function loadTools() {
@@ -737,6 +872,7 @@ loadRecover(); setInterval(() => { if (!document.hidden) loadRecover(); }, 5000)
 loadServers(); setInterval(() => { if (!document.hidden) loadServers(); }, 8000);
 loadNotify();
 loadTools(); setInterval(() => { if (!document.hidden) loadTools(); }, 60000);
+loadDock(); setInterval(() => { if (!document.hidden && dockOpen === null) loadDock(); }, 10000);
 loadCalendar(); setInterval(() => { if (!document.hidden) loadCalendar(); }, 30000);   // サーバーは、5分ごとにしか、Google に取りに行かない
 </script>
 </body>

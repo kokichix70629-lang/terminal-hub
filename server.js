@@ -22,6 +22,8 @@ try {
   for (const f of fs.readdirSync(DATA_DIR)) fs.chmodSync(path.join(DATA_DIR, f), 0o600);
 } catch {}
 const calendarMod = require("./calendar").create({ file: path.join(DATA_DIR, "calendar.json") });
+const launchersMod = require("./launchers");
+const launchers = launchersMod.create({ file: path.join(DATA_DIR, "launchers.json") });
 
 const run = (cmd, args) =>
   new Promise((resolve) =>
@@ -34,6 +36,13 @@ async function openTerminal(title, cmd) {
   const { out } = await run("osascript", [OSA_FILE, title, cmd]);
   return out.trim();
 }
+
+// 起動台: 同じ題名のタブが、すでにあれば、それを手前に出す。無ければ、新しいタブで、命令を実行する
+async function openLauncher(title, cmd) {
+  const { out } = await run("osascript", [path.join(__dirname, "open-launcher.applescript"), title, cmd]);
+  return out.trim();
+}
+const failWith = (res, e) => json(res, e.code === 400 || e.code === 404 ? e.code : 500, { error: e.code ? e.message : "うまくいきませんでした" });
 
 const short = (p) => (p && p.startsWith(os.homedir()) ? "~" + p.slice(os.homedir().length) : p || "");
 // 画面に出すコマンドは、ホームを短くして、長い英数字(鍵や token に見えるもの)を伏せる(実際に起動する命令は、保存した記録から作る)
@@ -115,6 +124,40 @@ const server = http.createServer(async (req, res) => {
           return json(res, 200, { ok: true, started, skipped });
         }
         if (parts[3] === "dismiss" && req.method === "POST") { serversMod.dismiss(boot); return json(res, 200, { ok: true }); }
+      }
+
+      // 起動台(よく使う作業を、ボタン1つで、新しい Terminal のタブに起動する)
+      if (parts[1] === "launchers") {
+        try {
+          if (parts.length === 2 && req.method === "GET") {
+            const ports = await systemMod.portsNow();
+            const items = launchers.list().map(({ abs, ...v }) => {
+              const hit = ports.find((p) => p.cwd && (p.cwd === abs || p.cwd.startsWith(abs + "/")));
+              return { ...v, running: hit ? { port: hit.port } : null };
+            });
+            return json(res, 200, { items });
+          }
+          if (parts[2] === "suggest" && req.method === "GET") return json(res, 200, launchersMod.suggest(launchers.resolveDir(url.searchParams.get("dir"))));
+          if (parts.length === 2 && req.method === "POST") return json(res, 200, { item: launchers.add(await readBody(req)) });
+          if (parts.length === 3 && req.method === "POST") return json(res, 200, { item: launchers.update(parts[2], await readBody(req)) });
+          if (parts[3] === "delete" && req.method === "POST") return json(res, 200, { ok: launchers.remove(parts[2]) });
+          if (parts[3] === "move" && req.method === "POST") { const b = await readBody(req); return json(res, 200, { ok: launchers.move(parts[2], b.dir < 0 ? -1 : 1) }); }
+          if (parts[3] === "run" && req.method === "POST") {
+            const r = launchers.runOf(parts[2]); if (!r) return json(res, 404, { error: "見つかりません" });
+            return json(res, 200, { ok: true, how: await openLauncher(r.title, r.cmd) });
+          }
+        } catch (e) { return failWith(res, e); }
+      }
+
+      // プロジェクトの行から: Finder で開く・Claude で開く・Terminal で開く(フォルダは、ホームの中だけ)
+      if (parts[1] === "open" && parts.length === 2 && req.method === "POST") {
+        try {
+          const b = await readBody(req), abs = launchers.resolveDir(b.path), name = path.basename(abs);
+          if (b.how === "finder") { await run("open", [abs]); return json(res, 200, { ok: true }); }
+          if (b.how === "claude") return json(res, 200, { ok: true, how: await openLauncher(`Claude・${name}`, `cd ${launchersMod.q(abs)} && claude`) });
+          if (b.how === "terminal") return json(res, 200, { ok: true, how: await openLauncher(`Terminal・${name}`, `cd ${launchersMod.q(abs)}`) });
+          return json(res, 400, { error: "開き方が、正しくありません" });
+        } catch (e) { return failWith(res, e); }
       }
 
       // Google カレンダー(見るだけ)。アドレスは、画面には、返さない
