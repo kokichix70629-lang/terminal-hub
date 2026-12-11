@@ -26,6 +26,7 @@ const launchersMod = require("./launchers");
 const menubar = require("./menubar");
 const heavy = require("./heavy");
 const savecommit = require("./savecommit").create({ resolveDir: (p) => launchers.resolveDir(p) });
+const reportfacts = require("./reportfacts").create({ calendar: calendarMod, tabs: () => tabsMod.view(), cmdlogFile: path.join(DATA_DIR, "cmdlog.jsonl") });
 const launchers = launchersMod.create({ file: path.join(DATA_DIR, "launchers.json") });
 
 const run = (cmd, args) =>
@@ -138,6 +139,15 @@ const server = http.createServer(async (req, res) => {
             systemMod.bust("repos"); return json(res, 200, r);
           }
         } catch (e) { return e.code === 409 ? json(res, 409, { error: e.message }) : failWith(res, e); }
+      }
+
+      // 日報の材料(事実データ)。読むだけ。ここでは、どこにも送らない(AI へ送る前には、別に、伏せる処理を通す)
+      if (parts[1] === "report" && parts[2] === "facts" && parts.length === 3 && req.method === "GET") {
+        try {
+          const today = new Date(), pad = (n) => String(n).padStart(2, "0");
+          const date = url.searchParams.get("date") || `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+          return json(res, 200, await reportfacts.facts(date, { gapMin: url.searchParams.get("gap") }));
+        } catch (e) { return failWith(res, e); }
       }
 
       // 重いもの(CPU・メモリを多く使っているタブとアプリ)。読むだけ。コマンドの引数は、集めない

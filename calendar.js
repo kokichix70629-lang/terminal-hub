@@ -294,7 +294,14 @@ function create({ file, fetcher = fetchText, tz = localTz() } = {}) {
     return { configured: true, ok: !error, error, updated: fetchedAt, today: todays.slice(0, 20), more: Math.max(0, todays.length - 20), upcoming, next, dayEnd };
   }
 
-  return { configured: () => !!url, connect, clear, refresh, today };
+  // 指定した期間 [from, to)(ミリ秒)の予定。日報など、過去の日を調べるときに使う。保持している範囲(取得した予定の全部)から出す。
+  async function range(from, to) {
+    if (!url) return { configured: false, events: [] };
+    await refresh();
+    return { configured: true, ok: !error, events: between(events, from, to, tz) };
+  }
+
+  return { configured: () => !!url, connect, clear, refresh, today, range };
 }
 
 module.exports = { create, checkUrl, parseICS, between, wallToUtc, WINDOW_DAYS };
