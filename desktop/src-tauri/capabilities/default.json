@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "起動画面(自分の中身)だけが、Rust の命令を呼べる。外のページ(localhost:4777)には、何も許可しない。",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
