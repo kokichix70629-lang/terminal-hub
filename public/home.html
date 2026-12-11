@@ -375,6 +375,37 @@
   .hv .hb b { display:block; height:100%; border-radius:3px; background:linear-gradient(90deg,#55657c,#a6b8d0); transition:width .5s ease; }
   .hv .hb b.hi { background:var(--warn); } .hv .hb b.crit { background:var(--danger); }
   .hnote { margin-top:6px; color:var(--faint); font-size:11.5px; }
+
+  /* ---- 手元に保存(確認パネル) ---- */
+  .mini.primary { background:var(--accent-soft); border-color:rgba(61,220,151,.45); color:var(--accent); font-weight:600; }
+  .mini.primary:hover:not(:disabled) { background:rgba(61,220,151,.22); }
+  .mini.primary:disabled { opacity:.5; cursor:default; }
+  .attn li .savebtn { flex:none; height:26px; padding:0 10px; font-size:12px; color:inherit; background:rgba(255,255,255,.07); border-color:rgba(255,255,255,.22); }
+  .overlay { position:fixed; inset:0; z-index:60; display:grid; place-items:center; padding:20px; background:rgba(3,6,10,.66); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); }
+  .overlay[hidden] { display:none; }
+  .sheet { width:min(580px,100%); max-height:min(86vh,760px); overflow:auto; padding:18px 20px 16px; border:1px solid var(--edge); border-radius:14px; background:linear-gradient(180deg,rgba(22,29,40,.97),rgba(13,18,26,.97)); box-shadow:0 24px 70px rgba(0,0,0,.55); }
+  .sheet h3 { margin:0 0 4px; font-size:16px; font-weight:650; letter-spacing:.01em; }
+  .ssub { margin:0 0 12px; color:var(--sub); font-size:13px; }
+  .sgrp { margin:10px 0 0; }
+  .sgrp > b { display:block; margin-bottom:5px; font-size:12px; font-weight:600; color:var(--sub); letter-spacing:.04em; }
+  .sgrp.skip > b { color:var(--warn); }
+  .sgrp ul { margin:0; padding:0; list-style:none; max-height:200px; overflow:auto; border:1px solid var(--line); border-radius:9px; background:rgba(255,255,255,.025); }
+  .sgrp li { display:flex; gap:10px; align-items:baseline; padding:5px 10px; font-size:12.5px; border-top:1px solid var(--line); min-width:0; }
+  .sgrp li:first-child { border-top:0; }
+  .sgrp li .lb { flex:none; width:34px; font-size:11px; color:var(--faint); }
+  .sgrp li .lb.n { color:var(--accent); } .sgrp li .lb.d { color:var(--danger); }
+  .sgrp li .fp { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; }
+  .sgrp li .why { flex:none; max-width:46%; color:var(--faint); font-size:11.5px; text-align:right; }
+  .sgrp .more { padding:5px 10px; color:var(--faint); font-size:12px; border-top:1px solid var(--line); }
+  .sblock { margin:10px 0 0; padding:9px 12px; border:1px solid rgba(242,184,75,.4); border-radius:9px; background:rgba(242,184,75,.08); color:#f6d9a0; font-size:13px; }
+  .smsg { display:block; margin:14px 0 5px; font-size:12px; color:var(--sub); }
+  #savemsg { width:100%; height:36px; padding:0 11px; border:1px solid var(--line2); border-radius:9px; background:rgba(255,255,255,.04); color:var(--text); font:inherit; font-size:13.5px; outline:none; }
+  #savemsg:focus { border-color:rgba(61,220,151,.6); box-shadow:0 0 0 3px rgba(61,220,151,.14); }
+  .snote { margin:10px 0 0; color:var(--faint); font-size:12px; }
+  .serr { margin:10px 0 0; padding:8px 12px; border:1px solid rgba(255,123,123,.4); border-radius:9px; background:rgba(255,123,123,.08); color:#ffc4c4; font-size:13px; }
+  .srow { display:flex; justify-content:flex-end; gap:8px; margin-top:14px; }
+  .srow .mini { height:32px; padding:0 16px; font-size:13px; }
+  @media (max-width:520px) { .sgrp li .why { display:none; } }
   @media (max-width:1080px) { .side { position:static; max-height:none; overflow:visible; } .layout { grid-template-columns:1fr; } .side { display:grid; grid-template-columns:1fr 1fr; } .side .card:first-child { grid-column:1 / -1; } }
   @media (max-width:820px) { .board { grid-template-columns:1fr; } .top { flex-wrap:wrap; } .search { order:3; max-width:none; flex-basis:100%; margin:0; } .side { grid-template-columns:1fr; } .pair { grid-template-columns:1fr; } main { padding:16px 16px 48px; } }
   @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
@@ -451,6 +482,18 @@
   </div>
   <div class="foot">この Mac の中だけで動いています。記録は外へ送られません。<button type="button" id="attnrestore" hidden></button></div>
 </main>
+<div id="savedlg" class="overlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="savetitle">
+    <h3 id="savetitle">手元に保存</h3>
+    <p class="ssub" id="savesub"></p>
+    <div id="savebody"><div class="skel" style="width:60%"></div></div>
+    <label class="smsg" for="savemsg" id="savemsglab" hidden>メッセージ(あとで見返すときの題名です)</label>
+    <input id="savemsg" type="text" maxlength="200" autocomplete="off" spellcheck="false" hidden>
+    <p class="snote" id="savenote">手元の履歴にだけ残します。GitHub などへは、送りません。</p>
+    <p class="serr" id="saveerr" role="alert" hidden></p>
+    <div class="srow"><button type="button" class="mini" id="savecancel">やめる</button><button type="button" class="mini primary" id="saveok" disabled>保存する</button></div>
+  </div>
+</div>
 <div id="toast" role="status"></div>
 
 <script>
@@ -621,6 +664,71 @@ document.addEventListener("click", async (e) => {
   } catch (err) { toast(err.message, true); if (t.dataset.launch) t.disabled = false; }
 });
 
+
+
+/* ---------- 手元に保存(git commit の補助。見て、確かめてから、1回のコミットにする。送信はしない) ---------- */
+let saveCtx = null, saveBack = null;
+const sdlg = () => $("#savedlg");
+function closeSave() {
+  if (saveCtx && saveCtx.busy) return;
+  const back = saveBack, path = saveCtx && saveCtx.path;
+  sdlg().hidden = true; saveCtx = null; saveBack = null;
+  // 押したボタンが、画面の読み直しで、作り直されていることがある。同じプロジェクトの「保存…」を探して、戻す
+  const el = back && document.contains(back) ? back : path && [...document.querySelectorAll("[data-save]")].find((x) => x.dataset.save === path);
+  if (el) el.focus();
+}
+function saveError(msg) { const e = $("#saveerr"); e.textContent = msg || ""; e.hidden = !msg; }
+function renderSave(pv) {
+  const lbcls = { "新規": "n", "追加": "n", "削除": "d" };
+  $("#savetitle").textContent = `${pv.name} を、手元に保存します`;
+  $("#savesub").textContent = pv.blocked ? "" : `ブランチ ${pv.branch} · ${pv.count}件の変更を、1回のコミットにします`;
+  let h = "";
+  if (pv.blocked) h += `<div class="sblock">${esc(pv.blocked)}</div>`;
+  else if (!pv.count) h += `<div class="sblock">${pv.skippedCount ? "保存できるファイルが、ありません(下の、外したファイルだけが、残っています)" : "保存する変更は、ありません"}</div>`;
+  if (pv.count) h += `<div class="sgrp"><b>保存するファイル</b><ul>${pv.files.map((f) => `<li><span class="lb ${lbcls[f.label] || ""}">${esc(f.label)}</span><span class="fp" title="${esc(f.path)}">${esc(f.path)}</span></li>`).join("")}${pv.count > pv.files.length ? `<li class="more">ほか ${pv.count - pv.files.length} 件</li>` : ""}</ul></div>`;
+  if (pv.skippedCount) h += `<div class="sgrp skip"><b>保存しないもの(${pv.skippedCount}件・そのまま残ります)</b><ul>${pv.skipped.map((f) => `<li><span class="fp" title="${esc(f.path)}">${esc(f.path)}</span><span class="why">${esc(f.reason)}</span></li>`).join("")}${pv.skippedCount > pv.skipped.length ? `<li class="more">ほか ${pv.skippedCount - pv.skipped.length} 件</li>` : ""}</ul></div>`;
+  $("#savebody").innerHTML = h;
+  const can = !pv.blocked && pv.count > 0;
+  $("#savemsg").hidden = $("#savemsglab").hidden = !can; $("#savemsg").value = pv.defaultMessage || "";
+  $("#saveok").disabled = !can; $("#saveok").textContent = can ? `${pv.count}件を保存する` : "保存する";
+  if (can) { $("#savemsg").focus(); $("#savemsg").select(); } else $("#savecancel").focus();
+}
+async function openSave(path, opener) {
+  saveBack = opener || document.activeElement; saveCtx = { path, busy: false };
+  $("#savetitle").textContent = "手元に保存"; $("#savesub").textContent = ""; $("#savebody").innerHTML = `<div class="skel" style="width:60%"></div>`;
+  $("#savemsg").hidden = $("#savemsglab").hidden = true; $("#saveok").disabled = true; $("#saveok").textContent = "保存する"; saveError("");
+  sdlg().hidden = false; $("#savecancel").focus();
+  try { const pv = await api(`/api/save/preview?path=${encodeURIComponent(path)}`); if (saveCtx && saveCtx.path === path) renderSave(pv); }
+  catch (err) { $("#savebody").innerHTML = ""; saveError(err.message); }
+}
+async function doSave() {
+  if (!saveCtx || saveCtx.busy) return;
+  saveCtx.busy = true; saveError(""); $("#saveok").disabled = true; $("#savecancel").disabled = true; $("#saveok").textContent = "保存しています…";
+  try {
+    const r = await api("/api/save/commit", "POST", { path: saveCtx.path, message: $("#savemsg").value });
+    saveCtx.busy = false; $("#savecancel").disabled = false; closeSave();
+    toast(`${r.count}件を、手元に保存しました(${r.hash})${r.skippedCount ? ` · ${r.skippedCount}件は、保存せずに残しています` : ""}`);
+    await loadSystem();
+  } catch (err) { saveCtx.busy = false; $("#savecancel").disabled = false; $("#saveok").disabled = false; $("#saveok").textContent = "もう一度、保存する"; saveError(err.message); }
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-save]"); if (b) { openSave(b.dataset.save, b); return; }
+  if (e.target === sdlg()) closeSave();                                  // 外の暗い部分を押すと、閉じる
+  if (e.target.closest("#savecancel")) closeSave();
+  if (e.target.closest("#saveok")) doSave();
+});
+document.addEventListener("keydown", (e) => {
+  if (sdlg().hidden) return;
+  if (e.key === "Escape" && !(e.isComposing || e.keyCode === 229)) { e.preventDefault(); closeSave(); return; }
+  if (e.key === "Enter" && e.target.id === "savemsg" && !(e.isComposing || e.keyCode === 229)) { e.preventDefault(); if (!$("#saveok").disabled) doSave(); return; }   // 変換の確定の Enter では、保存しない
+  if (e.key === "Tab") {                                                 // パネルの外に、フォーカスが出ないように
+    const f = [...sdlg().querySelectorAll("button:not(:disabled), input:not([hidden])")].filter((x) => !x.hidden);
+    if (!f.length) return; const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    else if (!sdlg().contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+  }
+});
 
 /* ---------- 重いもの(CPU・メモリを多く使っているタブとアプリ。見るだけ) ---------- */
 let heavyData = null, heavySort = localStorage.getItem("hub.heavy.sort") === "mem" ? "mem" : "cpu";
@@ -828,7 +936,7 @@ function renderSystem() {
   const failed = (sys.agents || []).filter((a) => a.failed);
   if (failed.length) al.push(["agents:" + failed.map((a) => a.label).sort().join(","), "bad", `常駐ジョブが失敗しています: ${failed.map((a) => a.label).join("、")}`]);
   const dirty = (sys.repos || []).filter((r) => r.changed >= 20);
-  if (dirty.length) al.push(["dirty:" + dirty.map((r) => r.path).sort().join(","), "", `未保存の変更が多いプロジェクト: ${dirty.map((r) => `${r.name}(${r.changed}件)`).join("、")}`]);
+  if (dirty.length) al.push(["dirty:" + dirty.map((r) => r.path).sort().join(","), "", `未保存の変更が多いプロジェクト: ${dirty.map((r) => `${r.name}(${r.changed}件)`).join("、")}`, dirty]);
   const ahead = (sys.repos || []).filter((r) => r.ahead > 0);
   if (ahead.length) al.push(["ahead:" + ahead.map((r) => r.path).sort().join(","), "", `GitHub に未送信: ${ahead.map((r) => `${r.name}(${r.ahead}件)`).join("、")}`]);
   // 条件が消えた通知は、「消した」の記録からも外す(また起きたときは、もう一度、出る)
@@ -836,7 +944,7 @@ function renderSystem() {
   const shownAl = al.filter((x) => !gone.includes(x[0]));
   $("#attnrestore").hidden = gone.length === 0; $("#attnrestore").textContent = `消した通知 ${gone.length}件を戻す`;
   const at = $("#attn"); at.hidden = !shownAl.length;
-  at.innerHTML = shownAl.map(([id, k, t]) => `<li class="${k}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3zM12 10v5M12 18h.01"/></svg><span class="tx">${esc(t)}</span><button class="x" type="button" data-attn-x="${esc(id)}" aria-label="この通知を消す" title="この通知を消す(状況が変われば、また出ます)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></li>`).join("");
+  at.innerHTML = shownAl.map(([id, k, t, acts]) => `<li class="${k}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3zM12 10v5M12 18h.01"/></svg><span class="tx">${esc(t)}</span>${(acts || []).slice(0, 3).map((r) => `<button class="mini savebtn" type="button" data-save="${esc(r.path)}" title="${esc(r.name)} の変更を、手元の履歴に残します(GitHub へは送りません)">${esc(r.name)} を保存…</button>`).join("")}<button class="x" type="button" data-attn-x="${esc(id)}" aria-label="この通知を消す" title="この通知を消す(状況が変われば、また出ます)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></li>`).join("");
 
   const sv = (sys.ports || []).slice(0, 6), svAll = (sys.ports || []).length;
   $("#svn").textContent = svAll ? `${svAll}件` : "";
@@ -846,7 +954,7 @@ function renderSystem() {
   const rp = (sys.repos || []).slice(0, 6), rpAll = (sys.repos || []).length;
   $("#rpn").textContent = rpAll ? `${rpAll}件` : "";
   $("#repos").innerHTML = rp.map((r) => `<div class="item"><span class="w"><b>${esc(r.name)} <span style="color:var(--faint);font-weight:400;font-size:12px">${esc(r.branch)}</span></b><small>${esc(r.lastCommit || "コミットなし")}${r.lastCommitAt ? " · " + ago(r.lastCommitAt) : ""}</small></span>
-    ${r.ahead ? `<span class="tag warn" title="GitHub に、まだ送っていないコミット">未送信 ${r.ahead}</span>` : ""}<span class="tag ${r.changed ? (r.changed >= 20 ? "bad" : "warn") : "ok"}" title="まだコミットしていない変更のあるファイル">${r.changed ? "変更 " + r.changed : "きれい"}</span><span class="acts"><button class="mini" data-open="claude" data-path="${esc(r.path)}" title="このフォルダで、新しい Terminal のタブを開き、claude を起動します">Claude</button><button class="mini" data-open="finder" data-path="${esc(r.path)}" title="Finder で開きます">Finder</button><button class="mini" data-dockadd="${esc(r.path)}" title="起動台に登録します">＋起動台</button><button class="mini hide" data-hide="${esc(r.path)}" title="一覧と注意に出さなくします(あとで戻せます。ファイルは消えません)">非表示</button></span></div>`).join("") || `<div class="empty">git のプロジェクトが見つかりません</div>`;
+    ${r.ahead ? `<span class="tag warn" title="GitHub に、まだ送っていないコミット">未送信 ${r.ahead}</span>` : ""}<span class="tag ${r.changed ? (r.changed >= 20 ? "bad" : "warn") : "ok"}" title="まだコミットしていない変更のあるファイル">${r.changed ? "変更 " + r.changed : "きれい"}</span><span class="acts">${r.changed ? `<button class="mini primary" data-save="${esc(r.path)}" title="未保存の変更を、手元の履歴に残します(GitHub へは送りません)">保存…</button>` : ""}<button class="mini" data-open="claude" data-path="${esc(r.path)}" title="このフォルダで、新しい Terminal のタブを開き、claude を起動します">Claude</button><button class="mini" data-open="finder" data-path="${esc(r.path)}" title="Finder で開きます">Finder</button><button class="mini" data-dockadd="${esc(r.path)}" title="起動台に登録します">＋起動台</button><button class="mini hide" data-hide="${esc(r.path)}" title="一覧と注意に出さなくします(あとで戻せます。ファイルは消えません)">非表示</button></span></div>`).join("") || `<div class="empty">git のプロジェクトが見つかりません</div>`;
   if (rpAll > 6) $("#repos").insertAdjacentHTML("beforeend", `<div class="empty">ほか ${rpAll - 6} 件</div>`);
 
   const hd = sys.hidden || [];

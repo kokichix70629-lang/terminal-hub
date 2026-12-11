@@ -223,4 +223,5 @@ async function snapshot(extraDirs = []) {
   };
 }
 
-module.exports = { launcherOk, portsNow, vitals, bootMs, setRepoHidden, validRepoPath, snapshot, parseVmStat, parsePmset, parseDf, parseLsofListen, devServers, parseGitStatus, parseLaunchctlList };
+const bust = (key) => memo.delete(key);   // 保存(コミット)のあと、プロジェクトの一覧を、すぐ読み直すため
+module.exports = { bust, launcherOk, portsNow, vitals, bootMs, setRepoHidden, validRepoPath, snapshot, parseVmStat, parsePmset, parseDf, parseLsofListen, devServers, parseGitStatus, parseLaunchctlList };

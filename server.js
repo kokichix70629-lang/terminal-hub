@@ -25,6 +25,7 @@ const calendarMod = require("./calendar").create({ file: path.join(DATA_DIR, "ca
 const launchersMod = require("./launchers");
 const menubar = require("./menubar");
 const heavy = require("./heavy");
+const savecommit = require("./savecommit").create({ resolveDir: (p) => launchers.resolveDir(p) });
 const launchers = launchersMod.create({ file: path.join(DATA_DIR, "launchers.json") });
 
 const run = (cmd, args) =>
@@ -44,7 +45,7 @@ async function openLauncher(title, cmd) {
   const { out } = await run("osascript", [path.join(__dirname, "open-launcher.applescript"), title, cmd]);
   return out.trim();
 }
-const failWith = (res, e) => json(res, e.code === 400 || e.code === 404 ? e.code : 500, { error: e.code ? e.message : "うまくいきませんでした" });
+const failWith = (res, e) => json(res, e.code === 400 || e.code === 404 || e.code === 409 ? e.code : 500, { error: e.code ? e.message : "うまくいきませんでした" });
 
 const short = (p) => (p && p.startsWith(os.homedir()) ? "~" + p.slice(os.homedir().length) : p || "");
 // 画面に出すコマンドは、ホームを短くして、長い英数字(鍵や token に見えるもの)を伏せる(実際に起動する命令は、保存した記録から作る)
@@ -126,6 +127,17 @@ const server = http.createServer(async (req, res) => {
           return json(res, 200, { ok: true, started, skipped });
         }
         if (parts[3] === "dismiss" && req.method === "POST") { serversMod.dismiss(boot); return json(res, 200, { ok: true }); }
+      }
+
+      // 手元に保存(git commit): 確認(何も変えない)と、保存。GitHub などへは、送らない
+      if (parts[1] === "save") {
+        try {
+          if (parts[2] === "preview" && parts.length === 3 && req.method === "GET") return json(res, 200, await savecommit.preview(url.searchParams.get("path")));
+          if (parts[2] === "commit" && parts.length === 3 && req.method === "POST") {
+            const b = await readBody(req), r = await savecommit.commit(b.path, b.message);
+            systemMod.bust("repos"); return json(res, 200, r);
+          }
+        } catch (e) { return e.code === 409 ? json(res, 409, { error: e.message }) : failWith(res, e); }
       }
 
       // 重いもの(CPU・メモリを多く使っているタブとアプリ)。読むだけ。コマンドの引数は、集めない
