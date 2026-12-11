@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Terminal Hub</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23000'/%3E%3Cpath d='M10 46 24 30l8 8 22-22' fill='none' stroke='%233ddc97' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
   :root { --bg:#0a0c10; --card:#11141a; --line:#1f242d; --line2:#2b323e; --text:#e9edf2; --sub:#9aa4b2; --faint:#8591a1; --acc:#3ddc97; --ok:#3ddc97; --off:#5b6272; --danger:#ff7b7b; --warn:#f2b84b;
     --accent-soft:rgba(61,220,151,.12); --accent-line:rgba(61,220,151,.4); --glow:rgba(61,220,151,.38); --edge:rgba(255,255,255,.085); --glass:linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.014)); --tick:rgba(255,255,255,.16); }
@@ -62,6 +63,7 @@
   .badge { font-size:11px; padding:1px 7px; border-radius:99px; border:1px solid var(--line); color:var(--sub); }
   .icon { background:none; border:none; color:var(--sub); padding:0 6px; font-size:14px; line-height:1; border-radius:6px; flex:none; }
   .icon:hover { color:var(--text); background:#232834; }
+  .title .icon { padding:7px 8px; margin:-7px -2px; }   /* 押せる範囲を、縦28px以上に(見た目の位置は、そのまま) */
   .icon.on { color:var(--warn); }
   .title .edit { opacity:0; transition:opacity .15s; } .card:hover .edit, .edit:focus-visible { opacity:1; }
   .namein { font:inherit; font-weight:600; font-size:16px; padding:2px 8px; width:min(420px,100%); }
@@ -335,7 +337,7 @@ function titleRow(t) {
   let pill = "";
   if (on) pill = t.kind === "claude" ? `<span class="pill ${busy ? "busy" : "idle"}">${busy ? "作業中" : "待機中"}</span>` : `<span class="pill">シェル</span>`;
   else pill = `<span class="pill">${t.kind === "claude" ? "Claude の会話" : "シェル"}</span>`;
-  return `<div class="title">${net}${pill}<span class="t" data-name title="ダブルクリックで名前を変更">${esc(t.title)}</span><button class="icon edit" data-t="rename" title="名前を変更" aria-label="名前を変更">✎</button>${t.renamed ? '<span class="badge" title="元の名前: ' + esc(t.rawTitle) + '">変更済み</span>' : ""}${t.catAuto ? '<span class="badge auto" title="自動で分類しました: ' + esc(t.catWhy) + '。別の分類に移すと、その選択が優先されます">自動</span>' : ""}<button class="icon ${t.pinned ? "on" : ""}" data-t="pin" title="${t.pinned ? "ピン留めを外す" : "ピン留めする"}" aria-label="ピン留め" aria-pressed="${!!t.pinned}">${t.pinned ? "★" : "☆"}</button></div>`;
+  return `<div class="title">${net}${pill}<span class="t" data-name title="ダブルクリックで名前を変更">${esc(t.title)}</span><button class="icon edit" data-t="rename" title="名前を変更" aria-label="名前を変更">✎</button>${t.renamed ? '<span class="badge" title="元の名前: ' + esc(t.rawTitle) + '">改名済み</span>' : ""}${t.catAuto ? '<span class="badge auto" title="自動で分類しました: ' + esc(t.catWhy) + '。別の分類に移すと、その選択が優先されます">自動</span>' : ""}<button class="icon ${t.pinned ? "on" : ""}" data-t="pin" title="${t.pinned ? "ピン留めを外す" : "ピン留めする"}" aria-label="ピン留め" aria-pressed="${!!t.pinned}">${t.pinned ? "★" : "☆"}</button></div>`;
 }
 function topicRow(t) {
   if (!t.topic) return "";
