@@ -357,6 +357,15 @@
   .item .acts .hide { opacity:1; }
   @media (max-width:640px) { .dockform { grid-template-columns:1fr; } .tiles { grid-template-columns:1fr; } .item { flex-wrap:wrap; } .item .acts { position:static; display:flex; transform:none; flex-basis:100%; padding:2px 0 0; background:none; } }
 
+  /* ---- サーバー・プロジェクト: 縦に並べ、横幅を使う(右に空きができず、コミットの文も切れにくい) ---- */
+  .pair { grid-template-columns:minmax(0,1fr); }
+  #servers { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:8px; margin:0; }
+  #servers .empty { grid-column:1 / -1; }
+  #servers .item.srv { border:1px solid var(--line); border-radius:11px; padding:10px 12px; background:rgba(255,255,255,.02); transition:background .12s, border-color .12s; }
+  #servers a.item.srv:hover { border-color:var(--accent-line); background:var(--accent-soft); }
+  #servers .item .p { width:auto; padding:2px 7px; border-radius:7px; background:var(--accent-soft); font-size:12.5px; }
+  .item .w b .br { margin-left:6px; color:var(--sub); font-weight:500; font-size:11.5px; padding:1px 7px; border-radius:6px; border:1px solid var(--line2); }
+
   /* ---- 重いもの ---- */
   .heavy h2 .seg { margin-left:auto; display:inline-flex; padding:2px; border:1px solid var(--edge); border-radius:8px; background:rgba(255,255,255,.03); }
   .heavy h2 small { margin-left:0; }
@@ -946,16 +955,18 @@ function renderSystem() {
   const at = $("#attn"); at.hidden = !shownAl.length;
   at.innerHTML = shownAl.map(([id, k, t, acts]) => `<li class="${k}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3zM12 10v5M12 18h.01"/></svg><span class="tx">${esc(t)}</span>${(acts || []).slice(0, 3).map((r) => `<button class="mini savebtn" type="button" data-save="${esc(r.path)}" title="${esc(r.name)} の変更を、手元の履歴に残します(GitHub へは送りません)">${esc(r.name)} を保存…</button>`).join("")}<button class="x" type="button" data-attn-x="${esc(id)}" aria-label="この通知を消す" title="この通知を消す(状況が変われば、また出ます)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></li>`).join("");
 
-  const sv = (sys.ports || []).slice(0, 6), svAll = (sys.ports || []).length;
+  const selfPort = Number(location.port) || 4777;
+  const portList = (sys.ports || []).filter((p, i, a) => a.findIndex((q) => q.port === p.port) === i);   // 同じ番号は1つに(IPv4 と IPv6 の両方で待っていても、1件)
+  const sv = portList.slice().sort((x, y) => (x.port === selfPort) - (y.port === selfPort)).slice(0, 6), svAll = portList.length;
   $("#svn").textContent = svAll ? `${svAll}件` : "";
-  $("#servers").innerHTML = sv.map((p) => `<a class="item" href="${esc(p.url)}" target="_blank" rel="noopener" title="ブラウザで開きます"><span class="p num">:${p.port}</span><span class="w"><b>${esc(p.cwd.split("/").slice(-1)[0] || p.cmd)}</b><small>${esc(p.cwd)}</small></span><span class="go">開く ↗</span></a>`).join("") || `<div class="empty">動いているサーバーはありません</div>`;
+  $("#servers").innerHTML = sv.map((p) => `<a class="item srv" href="${esc(p.url)}" target="_blank" rel="noopener" title="ブラウザで開きます"><span class="p num">:${p.port}</span><span class="w"><b>${esc(p.cwd.split("/").slice(-1)[0] || p.cmd)}</b><small>${p.port === selfPort ? "このハブ(自分自身)" : esc(p.cwd)}</small></span><span class="go">開く ↗</span></a>`).join("") || `<div class="empty">動いているサーバーはありません</div>`;
   if (svAll > 6) $("#servers").insertAdjacentHTML("beforeend", `<div class="empty">ほか ${svAll - 6} 件</div>`);
 
-  const rp = (sys.repos || []).slice(0, 6), rpAll = (sys.repos || []).length;
+  const rp = (sys.repos || []).map((r, i) => [r, i]).sort((x, y) => (!!(y[0].changed || y[0].ahead) - !!(x[0].changed || x[0].ahead)) || x[1] - y[1]).map((x) => x[0]).slice(0, 8), rpAll = (sys.repos || []).length;
   $("#rpn").textContent = rpAll ? `${rpAll}件` : "";
-  $("#repos").innerHTML = rp.map((r) => `<div class="item"><span class="w"><b>${esc(r.name)} <span style="color:var(--faint);font-weight:400;font-size:12px">${esc(r.branch)}</span></b><small>${esc(r.lastCommit || "コミットなし")}${r.lastCommitAt ? " · " + ago(r.lastCommitAt) : ""}</small></span>
-    ${r.ahead ? `<span class="tag warn" title="GitHub に、まだ送っていないコミット">未送信 ${r.ahead}</span>` : ""}<span class="tag ${r.changed ? (r.changed >= 20 ? "bad" : "warn") : "ok"}" title="まだコミットしていない変更のあるファイル">${r.changed ? "変更 " + r.changed : "きれい"}</span><span class="acts">${r.changed ? `<button class="mini primary" data-save="${esc(r.path)}" title="未保存の変更を、手元の履歴に残します(GitHub へは送りません)">保存…</button>` : ""}<button class="mini" data-open="claude" data-path="${esc(r.path)}" title="このフォルダで、新しい Terminal のタブを開き、claude を起動します">Claude</button><button class="mini" data-open="finder" data-path="${esc(r.path)}" title="Finder で開きます">Finder</button><button class="mini" data-dockadd="${esc(r.path)}" title="起動台に登録します">＋起動台</button><button class="mini hide" data-hide="${esc(r.path)}" title="一覧と注意に出さなくします(あとで戻せます。ファイルは消えません)">非表示</button></span></div>`).join("") || `<div class="empty">git のプロジェクトが見つかりません</div>`;
-  if (rpAll > 6) $("#repos").insertAdjacentHTML("beforeend", `<div class="empty">ほか ${rpAll - 6} 件</div>`);
+  $("#repos").innerHTML = rp.map((r) => `<div class="item"><span class="w"><b>${esc(r.name)} ${/^(main|master)$/.test(r.branch) ? "" : `<span class="br" title="いまのブランチ">${esc(r.branch)}</span>`}</b><small>${esc(r.lastCommit || "コミットなし")}${r.lastCommitAt ? " · " + ago(r.lastCommitAt) : ""}</small></span>
+    ${r.ahead ? `<span class="tag warn" title="GitHub に、まだ送っていないコミット">未送信 ${r.ahead}</span>` : ""}<span class="tag ${r.changed ? (r.changed >= 20 ? "bad" : "warn") : "ok"}" title="まだコミットしていない変更のあるファイル">${r.changed ? "変更 " + r.changed : "変更なし"}</span><span class="acts">${r.changed ? `<button class="mini primary" data-save="${esc(r.path)}" title="未保存の変更を、手元の履歴に残します(GitHub へは送りません)">保存…</button>` : ""}<button class="mini" data-open="claude" data-path="${esc(r.path)}" title="このフォルダで、新しい Terminal のタブを開き、claude を起動します">Claude</button><button class="mini" data-open="finder" data-path="${esc(r.path)}" title="Finder で開きます">Finder</button><button class="mini" data-dockadd="${esc(r.path)}" title="起動台に登録します">＋起動台</button><button class="mini hide" data-hide="${esc(r.path)}" title="一覧と注意に出さなくします(あとで戻せます。ファイルは消えません)">非表示</button></span></div>`).join("") || `<div class="empty">git のプロジェクトが見つかりません</div>`;
+  if (rpAll > 8) $("#repos").insertAdjacentHTML("beforeend", `<div class="empty">ほか ${rpAll - 8} 件</div>`);
 
   const hd = sys.hidden || [];
   $("#hiddenbox").hidden = !hd.length;
