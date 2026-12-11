@@ -23,6 +23,7 @@ try {
 } catch {}
 const calendarMod = require("./calendar").create({ file: path.join(DATA_DIR, "calendar.json") });
 const launchersMod = require("./launchers");
+const menubar = require("./menubar");
 const launchers = launchersMod.create({ file: path.join(DATA_DIR, "launchers.json") });
 
 const run = (cmd, args) =>
@@ -124,6 +125,12 @@ const server = http.createServer(async (req, res) => {
           return json(res, 200, { ok: true, started, skipped });
         }
         if (parts[3] === "dismiss" && req.method === "POST") { serversMod.dismiss(boot); return json(res, 200, { ok: true }); }
+      }
+
+      // メニューバー(デスクトップアプリの画面上部のアイコン)に出す、短い状況。題名や依頼文は、含めない
+      if (parts[1] === "menubar" && parts.length === 2 && req.method === "GET") {
+        res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+        return res.end(menubar.format(tabsMod.view().open, launchers.list()));
       }
 
       // 起動台(よく使う作業を、ボタン1つで、新しい Terminal のタブに起動する)
