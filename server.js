@@ -24,6 +24,7 @@ try {
 const calendarMod = require("./calendar").create({ file: path.join(DATA_DIR, "calendar.json") });
 const launchersMod = require("./launchers");
 const menubar = require("./menubar");
+const heavy = require("./heavy");
 const launchers = launchersMod.create({ file: path.join(DATA_DIR, "launchers.json") });
 
 const run = (cmd, args) =>
@@ -126,6 +127,9 @@ const server = http.createServer(async (req, res) => {
         }
         if (parts[3] === "dismiss" && req.method === "POST") { serversMod.dismiss(boot); return json(res, 200, { ok: true }); }
       }
+
+      // 重いもの(CPU・メモリを多く使っているタブとアプリ)。読むだけ。コマンドの引数は、集めない
+      if (parts[1] === "procs" && parts.length === 2 && req.method === "GET") return json(res, 200, await heavy.collect(tabsMod.view().open));
 
       // メニューバー(デスクトップアプリの画面上部のアイコン)に出す、短い状況。題名や依頼文は、含めない
       if (parts[1] === "menubar" && parts.length === 2 && req.method === "GET") {

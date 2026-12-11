@@ -312,6 +312,7 @@
   .dock { margin-top:14px; }
   .dock h2 .mini { margin-left:auto; height:26px; padding:0 11px; font-size:12px; }
   .dock h2 small { margin-left:0; }
+  .tiles.is-empty { display:block; }   /* 空のときは、説明と候補を、縦に並べる(列に分けない) */
   .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:10px; }
   .tile { position:relative; display:flex; flex-direction:column; gap:3px; padding:12px 14px 11px; border:1px solid var(--edge); border-radius:12px; background:rgba(255,255,255,.025); min-width:0; transition:border-color .18s, background .18s; }
   .tile:hover { border-color:var(--line2); background:rgba(255,255,255,.04); }
@@ -355,6 +356,25 @@
   .item .acts .mini:hover { color:var(--text); }
   .item .acts .hide { opacity:1; }
   @media (max-width:640px) { .dockform { grid-template-columns:1fr; } .tiles { grid-template-columns:1fr; } .item { flex-wrap:wrap; } .item .acts { position:static; display:flex; transform:none; flex-basis:100%; padding:2px 0 0; background:none; } }
+
+  /* ---- 重いもの ---- */
+  .heavy h2 .seg { margin-left:auto; display:inline-flex; padding:2px; border:1px solid var(--edge); border-radius:8px; background:rgba(255,255,255,.03); }
+  .heavy h2 small { margin-left:0; }
+  .heavy .seg button { height:22px; padding:0 9px; border-radius:6px; font-size:11.5px; color:var(--faint); letter-spacing:0; }
+  .heavy .seg button:hover { color:var(--text); }
+  .heavy .seg button.on { background:var(--accent-soft); color:var(--accent); font-weight:600; }
+  .hv { position:relative; display:block; width:100%; padding:7px 8px 8px; border-radius:9px; text-align:left; }
+  button.hv:hover { background:rgba(255,255,255,.05); }
+  .hv .r1 { display:flex; align-items:baseline; gap:8px; min-width:0; }
+  .hv .nm { flex:1; min-width:0; font-size:13px; font-weight:550; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .hv .nm i { font-style:normal; font-weight:400; font-size:11px; color:var(--faint); border:1px solid var(--line2); border-radius:99px; padding:0 6px; margin-right:6px; vertical-align:1px; }
+  .hv .val { flex:none; font-size:13px; font-variant-numeric:tabular-nums; font-weight:600; }
+  .hv .val.hi { color:var(--warn); } .hv .val.crit { color:var(--danger); }
+  .hv small { display:block; color:var(--faint); font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-height:15px; }
+  .hv .hb { display:block; height:3px; margin-top:4px; border-radius:3px; background:rgba(255,255,255,.07); overflow:hidden; }
+  .hv .hb b { display:block; height:100%; border-radius:3px; background:linear-gradient(90deg,#55657c,#a6b8d0); transition:width .5s ease; }
+  .hv .hb b.hi { background:var(--warn); } .hv .hb b.crit { background:var(--danger); }
+  .hnote { margin-top:6px; color:var(--faint); font-size:11.5px; }
   @media (max-width:1080px) { .side { position:static; max-height:none; overflow:visible; } .layout { grid-template-columns:1fr; } .side { display:grid; grid-template-columns:1fr 1fr; } .side .card:first-child { grid-column:1 / -1; } }
   @media (max-width:820px) { .board { grid-template-columns:1fr; } .top { flex-wrap:wrap; } .search { order:3; max-width:none; flex-basis:100%; margin:0; } .side { grid-template-columns:1fr; } .pair { grid-template-columns:1fr; } main { padding:16px 16px 48px; } }
   @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
@@ -413,6 +433,12 @@
     <aside class="side" aria-label="Mac の状態">
       <section class="card cal" id="calcard" aria-label="予定"><h2>予定 <small id="calsub"></small></h2><div id="cal"><div class="skel" style="width:70%"></div></div></section>
       <section class="card"><h2>Mac <small id="chip"></small></h2><div id="vitals"><div class="skel" style="width:80%"></div></div></section>
+      <section class="card heavy" id="heavycard" aria-label="重いもの">
+        <h2>重いもの <small id="heavysub" title="CPU は、直近の平均。メモリは、各プロセスの実メモリの合計で、共有分の重複があり、およその値です"></small>
+          <span class="seg" role="group" aria-label="並べ方"><button type="button" data-hsort="cpu">CPU</button><button type="button" data-hsort="mem">メモリ</button></span></h2>
+        <div id="heavy"><div class="skel" style="width:70%"></div></div>
+        <div class="hnote">見るだけです(止めたり、変えたりは、しません)</div>
+      </section>
       <section class="card more" aria-label="設定とステータス">
         <details id="notebox"><summary id="notesum">通知</summary>
           <div class="notes" id="notes"></div>
@@ -542,7 +568,7 @@ function formHtml(it, err) {
 }
 function renderDock() {
   $("#docksub").textContent = dock.length ? `${dock.length}件` : "";
-  const box = $("#tiles");
+  const box = $("#tiles"); box.classList.toggle("is-empty", !dock.length);
   if (dock.length) box.innerHTML = dock.map(tileHtml).join("");
   else {
     const repos = (sys && sys.repos || []).slice(0, 3);
@@ -593,6 +619,35 @@ document.addEventListener("click", async (e) => {
       toast(t.dataset.open === "finder" ? "Finder で開きました" : r.how === "focused" ? "すでに開いているタブを、前に出しました" : "新しい Terminal のタブで、claude を起動しました");
     }
   } catch (err) { toast(err.message, true); if (t.dataset.launch) t.disabled = false; }
+});
+
+
+/* ---------- 重いもの(CPU・メモリを多く使っているタブとアプリ。見るだけ) ---------- */
+let heavyData = null, heavySort = localStorage.getItem("hub.heavy.sort") === "mem" ? "mem" : "cpu";
+const memText = (mb) => (mb >= 1024 ? (mb / 1024).toFixed(1) + " GB" : mb + " MB");
+function renderHeavy() {
+  document.querySelectorAll("[data-hsort]").forEach((b) => b.classList.toggle("on", b.dataset.hsort === heavySort));
+  const box = $("#heavy"); if (!box) return;
+  if (!heavyData) return;
+  const list = heavySort === "cpu" ? heavyData.cpu : heavyData.mem;
+  $("#heavysub").textContent = heavyData.procs ? `${heavyData.procs}個のプロセス` : "";
+  if (!list.length) { box.innerHTML = `<div class="empty">${heavyData.error ? "読めませんでした" : "重いものは、ありません"}</div>`; return; }
+  const val = (g) => (heavySort === "cpu" ? g.cpu : g.memMB), max = Math.max(...list.map(val), 1);
+  const lvl = (g) => (heavySort === "cpu" ? (g.cpu >= 200 ? "crit" : g.cpu >= 80 ? "hi" : "") : (g.memMB >= 3000 ? "crit" : g.memMB >= 1500 ? "hi" : ""));
+  box.innerHTML = list.map((g) => {
+    const tag = g.kind === "tab" ? "button" : "div", l = lvl(g);
+    const text = heavySort === "cpu" ? `${Math.round(g.cpu)}%` : memText(g.memMB);
+    const other = heavySort === "cpu" ? memText(g.memMB) : `${Math.round(g.cpu)}%`;
+    const sub = [g.detail, `${heavySort === "cpu" ? "メモリ" : "CPU"} ${other}`].filter(Boolean).join(" · ");
+    return `<${tag} class="hv" ${g.kind === "tab" ? `type="button" data-focus="${esc(g.key)}" title="押すと、このターミナルが前に出ます"` : ""}>
+      <span class="r1"><span class="nm">${g.kind === "tab" ? "<i>タブ</i>" : ""}${esc(g.label)}</span><span class="val ${l}">${esc(text)}</span></span>
+      <small>${esc(sub)}</small><span class="hb"><b class="${l}" style="width:${Math.max(3, Math.round((val(g) / max) * 100))}%"></b></span></${tag}>`;
+  }).join("");
+}
+async function loadHeavy() { try { heavyData = await api("/api/procs"); renderHeavy(); } catch { /* 右上の「切断されています」が知らせる */ } }
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-hsort]"); if (!b) return;
+  heavySort = b.dataset.hsort === "mem" ? "mem" : "cpu"; localStorage.setItem("hub.heavy.sort", heavySort); renderHeavy();
 });
 
 /* ---------- タブ ---------- */
@@ -872,6 +927,7 @@ loadRecover(); setInterval(() => { if (!document.hidden) loadRecover(); }, 5000)
 loadServers(); setInterval(() => { if (!document.hidden) loadServers(); }, 8000);
 loadNotify();
 loadTools(); setInterval(() => { if (!document.hidden) loadTools(); }, 60000);
+loadHeavy(); setInterval(() => { if (!document.hidden) loadHeavy(); }, 6000);
 loadDock(); setInterval(() => { if (!document.hidden && dockOpen === null) loadDock(); }, 10000);
 loadCalendar(); setInterval(() => { if (!document.hidden) loadCalendar(); }, 30000);   // サーバーは、5分ごとにしか、Google に取りに行かない
 </script>
