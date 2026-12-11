@@ -26,6 +26,8 @@ const launchersMod = require("./launchers");
 const menubar = require("./menubar");
 const heavy = require("./heavy");
 const savecommit = require("./savecommit").create({ resolveDir: (p) => launchers.resolveDir(p) });
+const reportsettings = require("./reportsettings").create({ file: path.join(DATA_DIR, "report-settings.json") });
+const reportmask = require("./reportmask");
 const reportfacts = require("./reportfacts").create({ calendar: calendarMod, tabs: () => tabsMod.view(), cmdlogFile: path.join(DATA_DIR, "cmdlog.jsonl") });
 const launchers = launchersMod.create({ file: path.join(DATA_DIR, "launchers.json") });
 
@@ -141,12 +143,28 @@ const server = http.createServer(async (req, res) => {
         } catch (e) { return e.code === 409 ? json(res, 409, { error: e.message }) : failWith(res, e); }
       }
 
-      // 日報の材料(事実データ)。読むだけ。ここでは、どこにも送らない(AI へ送る前には、別に、伏せる処理を通す)
-      if (parts[1] === "report" && parts[2] === "facts" && parts.length === 3 && req.method === "GET") {
+      // 日報(材料の集計・伏せ字・設定)。ここでは、どこにも送らない
+      if (parts[1] === "report") {
+        const today = () => { const t = new Date(), pad = (n) => String(n).padStart(2, "0"); return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`; };
         try {
-          const today = new Date(), pad = (n) => String(n).padStart(2, "0");
-          const date = url.searchParams.get("date") || `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
-          return json(res, 200, await reportfacts.facts(date, { gapMin: url.searchParams.get("gap") }));
+          if (parts[2] === "settings" && parts.length === 3) {
+            if (req.method === "GET") return json(res, 200, reportsettings.get());
+            if (req.method === "PUT") {
+              let b; try { b = await readBody(req); } catch { return json(res, 400, { error: "JSON の形が、正しくありません" }); }
+              return json(res, 200, reportsettings.update(b));
+            }
+          }
+          // 材料(事実データ)。ローカルのパスを含む。画面で確かめる用で、AI へは、これを送らない
+          if (parts[2] === "facts" && parts.length === 3 && req.method === "GET") {
+            const st = reportsettings.get();
+            return json(res, 200, await reportfacts.facts(url.searchParams.get("date") || today(), { gapMin: url.searchParams.get("gap") || st.gapMin, excludeDirs: st.excludeDirs }));
+          }
+          // AI へ送る内容(伏せ字のあと)と、最後の検査の結果。送る前に、中身を見られるようにする
+          if (parts[2] === "payload" && parts.length === 3 && req.method === "GET") {
+            const st = reportsettings.get();
+            const f = await reportfacts.facts(url.searchParams.get("date") || today(), { gapMin: url.searchParams.get("gap") || st.gapMin, excludeDirs: st.excludeDirs });
+            return json(res, 200, reportmask.buildPayload(f, st, { home: os.homedir() }));
+          }
         } catch (e) { return failWith(res, e); }
       }
 
