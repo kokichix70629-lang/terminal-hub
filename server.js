@@ -27,7 +27,7 @@ const reportsettings = require("./reportsettings").create({ file: path.join(DATA
 const reportmask = require("./reportmask");
 const reportai = require("./reportai");
 const reportfacts = require("./reportfacts").create({ calendar: calendarMod, tabs: () => tabsMod.view(), cmdlogFile: path.join(DATA_DIR, "cmdlog.jsonl") });
-const reports = require("./reports").create({ dir: path.join(DATA_DIR, "reports"), facts: reportfacts, settings: reportsettings, home: os.homedir() });
+const reports = require("./reports").create({ dir: path.join(DATA_DIR, "reports"), exportDir: path.join(os.homedir(), "Terminal Hub 日報"), facts: reportfacts, settings: reportsettings, home: os.homedir() });
 const launchers = launchersMod.create({ file: path.join(DATA_DIR, "launchers.json") });
 
 const run = (cmd, args) =>
@@ -170,6 +170,12 @@ const server = http.createServer(async (req, res) => {
             const kind = b.kind === "weekly" ? "weekly" : "daily";
             const opt = { template: b.template, force: b.force === true };
             return json(res, 200, kind === "weekly" ? await reports.weekly(b.date || today(), opt) : await reports.daily(b.date || today(), opt));
+          }
+          if (parts[2] === "export" && parts.length === 3 && req.method === "POST") {
+            let b; try { b = await readBody(req); } catch { return json(res, 400, { error: "JSON の形が、正しくありません" }); }
+            const out = reports.exportMd(b.kind === "weekly" ? "weekly" : "daily", String(b.date || ""));
+            if (b.reveal === true) require("child_process").execFile("open", ["-R", out.file], () => {});   // Finder で、そのファイルを選んで表示する
+            return json(res, 200, { name: out.name, shown: out.shown });
           }
           if (parts[2] === "item" && parts.length === 3) {
             const kind = url.searchParams.get("kind") === "weekly" ? "weekly" : "daily", date = url.searchParams.get("date") || "";

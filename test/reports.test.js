@@ -114,7 +114,7 @@ function setup({ run, factsFor } = {}) {
   const wrapped = run ? run : async (a) => fakeRun(a);
   const ai = A.create({ run: async (a) => { calls.push(a); return wrapped(a); } });
   const facts = { facts: async (date) => (factsFor ? factsFor(date) : factsFor0(date)) };
-  const rep = R.create({ dir: path.join(dir, "reports"), facts, settings, ai, now: () => NOW, home: HOME });
+  const rep = R.create({ dir: path.join(dir, "reports"), exportDir: path.join(dir, "out"), facts, settings, ai, now: () => NOW, home: HOME });
   return { rep, calls, dir, settings };
 }
 function factsFor0(date) {
@@ -252,4 +252,19 @@ test("claude の呼び出し: 見つからない・ログインできていな�
   await assert.rejects(run(fail), (e) => e.code === 502 && /終了コード 3/.test(e.message));
   const slow = fakeClaude(dir, `sleep 5\n`);
   const t0 = Date.now(); await assert.rejects(run(slow, 300), (e) => /時間内/.test(e.message)); assert.ok(Date.now() - t0 < 3000, "時間切れで、止まる");
+});
+
+test("Markdown の書き出し: 編集後の本文が、そのまま、決まった名前で出る。権限600。不正な指定は、断る", async () => {
+  const { rep, dir } = setup();
+  await rep.daily("2026-01-15"); rep.edit("daily", "2026-01-15", "# 日報 手で直した\n- 書き足し\n");
+  const o = rep.exportMd("daily", "2026-01-15");
+  assert.strictEqual(o.name, "日報-2026-01-15.md");
+  const f = path.join(dir, "out", o.name);
+  assert.strictEqual(fs.readFileSync(f, "utf8"), "# 日報 手で直した\n- 書き足し\n"); assert.strictEqual(fs.statSync(f).mode & 0o777, 0o600);
+  assert.ok(!fs.existsSync(f + ".tmp"));
+  assert.throws(() => rep.exportMd("daily", "2026-01-01"), (e) => e.code === 404);
+  for (const bad of ["../x", "2026-13-40", "abc"]) assert.throws(() => rep.exportMd("daily", bad), (e) => e.code === 400);
+  assert.throws(() => rep.exportMd("../daily", "2026-01-15"), (e) => e.code === 400);
+  const noDir = R.create({ dir: path.join(dir, "reports"), facts: {}, settings: S.create({ file: path.join(dir, "s2.json"), home: HOME }), now: () => NOW });
+  assert.throws(() => noDir.exportMd("daily", "2026-01-15"), (e) => e.code === 409);
 });

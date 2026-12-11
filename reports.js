@@ -12,7 +12,7 @@ const bad = (msg, code = 400) => Object.assign(new Error(msg), { code });
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_TEXT = 60000;
 
-function create({ dir, facts, settings, ai = A.create(), now = () => Date.now(), home = os.homedir() }) {
+function create({ dir, exportDir, facts, settings, ai = A.create(), now = () => Date.now(), home = os.homedir() }) {
   const busy = new Set();
   const today = () => A.fmtYmd(new Date(now()));
   const checkDate = (d) => {
@@ -122,7 +122,19 @@ function create({ dir, facts, settings, ai = A.create(), now = () => Date.now(),
     return out.sort((a, b) => (b.date + b.kind).localeCompare(a.date + a.kind)).slice(0, Math.min(200, Math.max(1, Number(limit) || 60)));
   }
 
-  return { daily, weekly, get, edit, remove, list, today };
+  // Markdown のファイルとして、書き出す(アプリの窓では、ブラウザのダウンロードが効かない恐れがあるため)。
+  // 場所は exportDir(既定: ホームの「Terminal Hub 日報」)。ファイル名は、種類と日付だけで決まる(利用者の入力は、使わない)。
+  function exportMd(kind, date) {
+    if (!exportDir) throw bad("書き出し先が、設定されていません", 409);
+    const r = get(kind, date);
+    const name = `${kind === "weekly" ? "週報" : "日報"}-${r.date}.md`;
+    fs.mkdirSync(exportDir, { recursive: true, mode: 0o700 });
+    const f = path.join(exportDir, name);
+    fs.writeFileSync(f + ".tmp", String(r.text || ""), { mode: 0o600 }); fs.renameSync(f + ".tmp", f);
+    return { file: f, name, shown: f.startsWith(home + "/") ? "~" + f.slice(home.length) : f };
+  }
+
+  return { daily, weekly, get, edit, remove, list, today, exportMd };
 }
 
 module.exports = { create };
