@@ -31,16 +31,19 @@ const list = (a) => a.join("、");
 
 const HELP = "答えられるのは、作業中のタブ、今日の予定、バッテリー、Macの状態、未送信、動いているサーバー、そして日報の作成です。";
 
-function create({ tabs, system, calendar, reports, now = () => Date.now(), tz = Intl.DateTimeFormat().resolvedOptions().timeZone, todayStr }) {
+const HIST_MS = 10 * 60 * 1000;   // 続きの質問(「その後3件も」)のために、直前のやりとりを、10分だけ覚える
+
+function create({ tabs, system, calendar, reports, ai = null, settings = () => ({}), facts = null, now = () => Date.now(), tz = Intl.DateTimeFormat().resolvedOptions().timeZone, todayStr }) {
   let last = { state: "idle", heard: "", reply: "", intent: "", at: 0, pending: false, seq: 0 };
   let pending = null;   // { intent, until }
+  let hist = [];        // 直近3件の { q, a, at }(メモリの中だけ)
   let settling = false, late = null;   // 日報の完了が、答えの書き込みより先に来たときの置き場
   const today = todayStr || (() => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now())));
 
   const view = () => {
     const age = now() - last.at;
     const fresh = last.at && age < SHOW_MS;
-    return { state: last.state, heard: fresh ? last.heard : "", reply: fresh ? last.reply : "", intent: fresh ? last.intent : "", pending: !!(pending && pending.until > now()), seq: last.seq, at: last.at };
+    return { state: last.state, ai: last.state === "thinking" && !!last.ai, heard: fresh ? last.heard : "", reply: fresh ? last.reply : "", intent: fresh ? last.intent : "", pending: !!(pending && pending.until > now()), seq: last.seq, at: last.at };
   };
   const set = (patch) => { last = { ...last, ...patch, at: now(), seq: last.seq + 1 }; };
 
@@ -132,6 +135,21 @@ function create({ tabs, system, calendar, reports, now = () => Date.now(), tz = 
     return { reply: "日報を作り始めました。できたら、画面でお知らせします。", intent: "report-start" };
   }
 
+  // ルールで答えられなかったときだけ、AI に聞く(設定で、いつでも、切れる)。伏せ字と最後の検査は、voiceai.js が行う。
+  async function askAi(heard) {
+    const unknown = { reply: "聞き取れましたが、まだ、その操作には、対応していません。" + HELP, intent: "unknown" };
+    const st = settings() || {};
+    if (!ai || !facts || st.voiceAi === false) return unknown;
+    set({ state: "thinking", heard, reply: "", intent: "ai", ai: true });
+    try {
+      hist = hist.filter((h) => now() - h.at < HIST_MS);
+      const f = await facts({ history: hist, sendEventTitles: st.sendEventTitles !== false });
+      return { reply: await ai.ask({ question: heard, facts: f, settings: st }), intent: "ai" };
+    } catch (e) {
+      return { reply: "AI に、聞けませんでした。" + clip(e && e.message, 60), intent: "ai-fail" };
+    }
+  }
+
   const RULES = [
     [/(できること|何ができ|なにができ|ヘルプ|使い方|つかいかた|何を聞け)/, "help", async () => HELP],
     [/日報|週報/, "report", null],
@@ -156,7 +174,7 @@ function create({ tabs, system, calendar, reports, now = () => Date.now(), tz = 
       else {
         if (wait) pending = null;   // 別のことを言ったら、確認は、取り消す
         const rule = RULES.find(([re]) => re.test(t));
-        if (!rule) out = { reply: "聞き取れましたが、まだ、その操作には、対応していません。" + HELP, intent: "unknown" };
+        if (!rule) out = await askAi(heard);
         else if (rule[1] === "report") {
           if (/(作|つく|生成|出して|お願い|書い|かい)/.test(t)) out = askReport();
           else out = { reply: "日報は、「日報を作って」と言うと、作れます。作る前に、確認します。", intent: "report-hint" };
@@ -166,7 +184,8 @@ function create({ tabs, system, calendar, reports, now = () => Date.now(), tz = 
         }
       }
     }
-    set({ state: "idle", heard, reply: out.reply, intent: out.intent });
+    set({ state: "idle", heard, reply: out.reply, intent: out.intent, ai: false });
+    if (heard && out.intent !== "empty") { hist.push({ q: heard, a: out.reply, at: now() }); hist = hist.slice(-3); }
     settling = false; if (late) { const p = late; late = null; set(p); }
     return { ...out, heard, spoken: out.reply, pending: !!(pending && pending.until > now()) };
   }

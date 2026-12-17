@@ -10,7 +10,8 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -140,6 +141,16 @@ fn http(method: &str, path: &str) -> Option<String> { http_with(method, path, if
 static VOICE_IN: Mutex<Option<ChildStdin>> = Mutex::new(None);
 static SAY: Mutex<Option<Child>> = Mutex::new(None);
 
+/// 声の操作の動きを、~/.terminal-hub/voice-app.log に残す(押された・登録できた・部品が動いた、だけ。話した内容は、書かない)。
+fn dlog(msg: &str) {
+    let Some(home) = std::env::var_os("HOME") else { return };
+    let dir = std::path::Path::new(&home).join(".terminal-hub");
+    let path = dir.join("voice-app.log");
+    if std::fs::metadata(&path).map(|m| m.len() > 100_000).unwrap_or(false) { let _ = std::fs::remove_file(&path); }
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) { let _ = writeln!(f, "{t} {msg}"); }
+}
+
 fn json_escape(s: &str) -> String {
     let mut o = String::with_capacity(s.len() + 8);
     for c in s.chars() {
@@ -195,17 +206,25 @@ fn speak(text: &str) {
 fn voice_handle_text(text: &str) {
     voice_state("thinking", "");
     let body = format!("{{\"text\":\"{}\"}}", json_escape(text));
-    match http_with("POST", "/api/voice/command?format=speech", Some(&body), 25000) {
+    // AI に聞くときは、数秒〜十数秒かかる。3秒たっても答えが来なければ、「調べています」と話して、待っていることを、知らせる
+    let done = Arc::new(AtomicBool::new(false));
+    let d2 = done.clone();
+    std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(3000)); if !d2.load(Ordering::SeqCst) { speak("調べています。"); } });
+    let reply = http_with("POST", "/api/voice/command?format=speech", Some(&body), 40000);
+    done.store(true, Ordering::SeqCst);
+    match reply {
         Some(spoken) => speak(&spoken),
         None => { let m = "Terminal Hub から、答えが、ありませんでした。Terminal Hub を、再起動してみてください。"; voice_state("error", m); speak(m); }
     }
 }
 
 fn voice_start() {
-    if VOICE_IN.lock().unwrap().is_some() { return; }      // 押しっぱなしの重複・連打では、2つ目を作らない
+    dlog("voice_start");
+    if VOICE_IN.lock().unwrap().is_some() { dlog("voice_start: すでに聞いている"); return; }      // 押しっぱなしの重複・連打では、2つ目を作らない
     stop_speaking();
     let helper = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("thub-listen"))).filter(|h| h.exists());
     let Some(helper) = helper else {
+        dlog("部品が見つからない");
         std::thread::spawn(|| { voice_state("error", "声の部品が、見つかりません"); speak("声の部品が、見つかりません。アプリを、作り直してください。"); });
         return;
     };
@@ -215,23 +234,27 @@ fn voice_start() {
     };
     let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else { let _ = child.kill(); return; };
     *VOICE_IN.lock().unwrap() = Some(stdin);
+    dlog("部品を起動した");
     play("Tink");
     std::thread::spawn(move || {
         voice_state("listening", "");
         let mut answered = false;
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
             match parse_line(&line) {
-                Line::Final(t) => { answered = true; voice_handle_text(&t); }
-                Line::Error(c) => { answered = true; let m = error_message(&c); voice_state("error", m); speak(m); }
+                Line::Final(t) => { answered = true; dlog(&format!("認識できた(文字数 {})", t.chars().count())); voice_handle_text(&t); }
+                Line::Error(c) => { answered = true; dlog(&format!("部品のエラー: {c}")); let m = error_message(&c); voice_state("error", m); speak(m); }
+                Line::Ready => dlog("部品: 聞き始めた"),
                 _ => {}
             }
         }
-        let _ = child.wait();
+        let code = child.wait().ok().and_then(|s| s.code());
+        dlog(&format!("部品が終了(コード {code:?})"));
         *VOICE_IN.lock().unwrap() = None;
         if !answered { voice_state("idle", ""); }
     });
 }
 fn voice_stop() {
+    dlog("voice_stop");
     let taken = VOICE_IN.lock().unwrap().take();
     if let Some(mut s) = taken {
         let _ = s.write_all(b"stop\n");
@@ -242,8 +265,14 @@ fn voice_stop() {
 
 fn fetch_status() -> Option<Status> { http("GET", "/api/menubar").map(|b| parse_status(&b)) }
 
+// 窓を出さない起動(ログイン時の自動起動)のあと、最初に窓を出したとき、中身が描かれず、真っ暗になることがあった。
+// 最初に出すときだけ、一度、画面を読み直す(2回目以降は、何もしない)。
+static FIRST_SHOW: AtomicBool = AtomicBool::new(true);
 fn show_main(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("main") { let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus(); }
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus();
+        if FIRST_SHOW.swap(false, Ordering::SeqCst) { let _ = w.eval("location.reload()"); }
+    }
 }
 fn toggle_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
@@ -264,6 +293,7 @@ fn build_menu(app: &AppHandle, st: Option<&Status>) -> tauri::Result<Menu<tauri:
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&MenuItem::with_id(app, "home", "ホームを開く", true, None::<&str>)?)?;
     menu.append(&MenuItem::with_id(app, "manager", "タブの管理を開く", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "voice", "声で操作する(押すと聞き始め、もう一度押すと答える)", true, None::<&str>)?)?;
     if let Some(s) = st {
         if !s.launchers.is_empty() {
             menu.append(&PredefinedMenuItem::separator(app)?)?;
@@ -299,6 +329,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             match id {
                 "home" => go(app, "/home"),
                 "manager" => go(app, "/"),
+                "voice" => { let on = VOICE_IN.lock().unwrap().is_some(); dlog(&format!("メニューから声: {}", if on { "聞き終える" } else { "聞き始める" })); if on { voice_stop() } else { voice_start() } }
                 "quit" => app.exit(0),
                 _ => {
                     // 起動台: id は、8桁の16進だけ。Terminal Hub に、「この登録を、起動して」と頼む(命令は、Terminal Hub が、保存した記録から作る)
@@ -334,7 +365,7 @@ fn main() {
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |app, sc, ev| {
                     if sc == &hotkey && ev.state() == ShortcutState::Pressed { toggle_main(app); }
-                    if sc == &voicekey { match ev.state() { ShortcutState::Pressed => voice_start(), ShortcutState::Released => voice_stop() } }
+                    if sc == &voicekey { dlog(&format!("ショートカット {:?}", ev.state())); match ev.state() { ShortcutState::Pressed => voice_start(), ShortcutState::Released => voice_stop() } }
                 })
                 .build(),
         )
@@ -345,8 +376,8 @@ fn main() {
         })
         .setup(move |app| {
             use tauri_plugin_global_shortcut::GlobalShortcutExt;
-            let _ = app.global_shortcut().register(voicekey);
-            let _ = app.global_shortcut().register(hotkey);   // 他のアプリが、同じキーを使っていれば、登録できない(その場合も、アプリは、動く)
+            match app.global_shortcut().register(voicekey) { Ok(_) => dlog("Control+Option+V を登録した"), Err(e) => dlog(&format!("Control+Option+V を登録できなかった: {e}")) }
+            match app.global_shortcut().register(hotkey) { Ok(_) => dlog("Control+Option+H を登録した"), Err(e) => dlog(&format!("Control+Option+H を登録できなかった: {e}")) }   // 他のアプリが、同じキーを使っていれば、登録できない(その場合も、アプリは、動く)
             setup_tray(app.handle())?;
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Terminal Hub")

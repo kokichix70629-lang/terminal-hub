@@ -584,6 +584,7 @@
             <label>文体<span class="repseg" role="group" aria-label="文体"><button type="button" data-stpl="report">報告用(です・ます)</button><button type="button" data-stpl="self">自分用(箇条書き)</button></span></label>
             <label>作業の区切り(分)<input type="number" id="rsgap" min="1" max="120" inputmode="numeric"></label>
             <label class="chk"><input type="checkbox" id="rstitles"> 予定の題名を、AI に送る</label>
+            <label class="chk"><input type="checkbox" id="rsvoiceai"> 声の質問で、ルールで答えられないときだけ、AI に聞く(質問と題名だけを、伏せ字にして送ります)</label>
             <label>除外フォルダ(1行に1つ。日報の材料に、入れません)<textarea id="rsexc" rows="3" placeholder="~/example-folder" spellcheck="false"></textarea></label>
             <label>claude コマンドの場所(空なら、自動で探します)<input type="text" id="rsclaude" placeholder="/Users/…/claude" spellcheck="false"></label>
             <fieldset disabled><legend>自動で作る(準備中・いまは、変えられません)</legend>
@@ -1062,7 +1063,7 @@ document.addEventListener("keydown", (e) => {
 /* --- 設定(設定とステータス の中) --- */
 async function loadRepSettings() {
   const r = await rapi("/api/report/settings"); if (!r.ok || !$("#rsgap")) return; const s = r.data;
-  $("#rsgap").value = s.gapMin; $("#rstitles").checked = !!s.sendEventTitles; $("#rsexc").value = (s.excludeDirs || []).join("\n"); $("#rsclaude").value = s.claudePath || "";
+  $("#rsgap").value = s.gapMin; $("#rstitles").checked = !!s.sendEventTitles; $("#rsvoiceai").checked = s.voiceAi !== false; $("#rsexc").value = (s.excludeDirs || []).join("\n"); $("#rsclaude").value = s.claudePath || "";
   document.querySelectorAll("[data-stpl]").forEach((b) => b.classList.toggle("on", b.dataset.stpl === s.template));
   $("#rsauto").checked = !!(s.auto && s.auto.enabled); $("#rsautot").value = (s.auto && s.auto.time) || "18:00"; $("#rsweekd").value = String(s.weekly ? s.weekly.day : 5);
 }
@@ -1070,7 +1071,7 @@ document.addEventListener("submit", async (e) => {
   if (e.target.id !== "repform") return; e.preventDefault();
   const err = $("#rserr"), btn = $("#rssave"); err.hidden = true; btn.disabled = true;
   const on = document.querySelector("[data-stpl].on");
-  const body = { gapMin: Number($("#rsgap").value), template: on ? on.dataset.stpl : "report", sendEventTitles: $("#rstitles").checked, excludeDirs: $("#rsexc").value.split("\n").map((x) => x.trim()).filter(Boolean), claudePath: $("#rsclaude").value.trim() };
+  const body = { gapMin: Number($("#rsgap").value), template: on ? on.dataset.stpl : "report", sendEventTitles: $("#rstitles").checked, voiceAi: $("#rsvoiceai").checked, excludeDirs: $("#rsexc").value.split("\n").map((x) => x.trim()).filter(Boolean), claudePath: $("#rsclaude").value.trim() };
   const r = await rapi("/api/report/settings", "PUT", body); btn.disabled = false;
   if (!r.ok) { err.textContent = r.data.error || "保存できませんでした"; err.hidden = false; return; }
   toast("日報の設定を、保存しました"); await loadRepSettings(); loadRep();
@@ -1360,7 +1361,7 @@ function updateOrb() {
   const vs = voiceView.state === "listening" || voiceView.state === "thinking" ? voiceView.state : (voiceView.intent === "error" && voiceView.reply ? "error" : "");
   let st2 = st, sub2 = sub;
   if (vs === "listening") { st2 = "聞いています"; sub2 = "話してください。離すと、答えます"; }
-  else if (vs === "thinking") { st2 = "考えています"; sub2 = voiceView.heard ? `「${voiceView.heard}」` : "しばらく、お待ちください"; }
+  else if (vs === "thinking") { st2 = voiceView.ai ? "AI に聞いています" : "考えています"; sub2 = voiceView.heard ? `「${voiceView.heard.slice(0, 40)}」${voiceView.ai ? "(数秒かかります)" : ""}` : "しばらく、お待ちください"; }
   else if (voiceView.reply) {
     st2 = voiceView.intent === "error" ? "声の操作(うまくいきませんでした)" : "声の操作";
     sub2 = (voiceView.heard ? `「${voiceView.heard.slice(0, 40)}」 → ` : "") + voiceView.reply.slice(0, 120);

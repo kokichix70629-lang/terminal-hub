@@ -27,10 +27,17 @@ const reportsettings = require("./reportsettings").create({ file: path.join(DATA
 const reportmask = require("./reportmask");
 const reportai = require("./reportai");
 const reportfacts = require("./reportfacts").create({ calendar: calendarMod, tabs: () => tabsMod.view(), cmdlogFile: path.join(DATA_DIR, "cmdlog.jsonl") });
+const voiceai = require("./voiceai");
 const voice = require("./voice").create({
   tabs: () => tabsMod.view(), calendar: calendarMod,
   system: () => systemMod.snapshot(tabsMod.view().open.map((t) => t.cwd)),
   reports: { get: (k, d) => reports.get(k, d), daily: (d, o) => reports.daily(d, o) },
+  // ルールで答えられない質問だけ、AI へ。送るのは、質問と、題名・時刻・件数・数字だけ(伏せ字と最後の検査つき)
+  ai: voiceai.create(), settings: () => reportsettings.get(),
+  facts: async ({ history, sendEventTitles }) => {
+    const now = Date.now(), cal = await calendarMod.range(now - 3600e3, now + 7 * 86400e3);
+    return voiceai.buildFacts({ tabs: tabsMod.view().open, events: (cal.events || []).filter((e) => e.allDay || e.end > now), sys: await systemMod.snapshot(tabsMod.view().open.map((t) => t.cwd)), now, sendEventTitles, history });
+  },
 });
 const reports = require("./reports").create({ dir: path.join(DATA_DIR, "reports"), exportDir: path.join(os.homedir(), "Terminal Hub 日報"), facts: reportfacts, settings: reportsettings, home: os.homedir() });
 const launchers = launchersMod.create({ file: path.join(DATA_DIR, "launchers.json") });

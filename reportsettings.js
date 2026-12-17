@@ -8,6 +8,7 @@ const path = require("path");
 const DEFAULTS = {
   gapMin: 10,                    // この分数以上、間が空いたら、別の作業
   excludeDirs: [],               // 日報の材料から、完全に外すフォルダ(名前も、AI へ送らない)
+  voiceAi: true,                 // 声の質問で、ルールで答えられないときだけ、AI に聞くか(質問と題名だけを、伏せ字にして送る)
   sendEventTitles: true,         // 予定の題名を、AI へ送るか(false なら、「予定」とだけ送る)
   template: "report",            // "self"(自分用・箇条書き) / "report"(報告用・です・ます調)
   auto: { enabled: false, time: "18:00", days: [1, 2, 3, 4, 5] },     // 自動で作る時刻と曜日(0=日曜)
@@ -38,6 +39,7 @@ function create({ file, home = os.homedir() } = {}) {
       if (!Array.isArray(i.excludeDirs) || i.excludeDirs.length > 50) throw bad("除外するフォルダは、50件までの一覧で指定してください");
       s.excludeDirs = [...new Set(i.excludeDirs.filter((x) => String(x).trim()).map(expand))];
     }
+    if ("voiceAi" in i) { if (typeof i.voiceAi !== "boolean") throw bad("声でAIを使うかは、true / false で指定してください"); s.voiceAi = i.voiceAi; }
     if ("sendEventTitles" in i) { if (typeof i.sendEventTitles !== "boolean") throw bad("予定の題名を送るかは、true / false で指定してください"); s.sendEventTitles = i.sendEventTitles; }
     if ("template" in i) { if (!["self", "report"].includes(i.template)) throw bad("テンプレートは、self か report です"); s.template = i.template; }
     if ("auto" in i) {
