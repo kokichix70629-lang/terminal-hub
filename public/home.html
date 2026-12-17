@@ -174,6 +174,25 @@
   .conn i { width:7px; height:7px; border-radius:50%; background:var(--accent); box-shadow:0 0 8px var(--accent); animation:pulse2 2.4s ease-in-out infinite; }
   .conn.off { color:var(--danger); } .conn.off i { background:var(--danger); box-shadow:0 0 8px var(--danger); animation:none; }
   @keyframes pulse2 { 50% { opacity:.35; } }
+  /* ---- 状態の球(HUD)。色は、既存の変数だけ。動きは、「動きを減らす」設定のとき、止まる(下の既存の決まり) ---- */
+  .summary { align-items:center; }
+  .orb { --oc:var(--accent); display:flex; align-items:center; gap:12px; min-width:0; padding-right:6px; }
+  .orb[data-level="warn"] { --oc:var(--warn); } .orb[data-level="bad"] { --oc:var(--danger); } .orb[data-level="off"] { --oc:var(--faint); }
+  .orbsvg { flex:none; width:46px; height:46px; color:var(--oc); overflow:visible; transition:color .4s; }
+  .orbsvg .o-core { filter:drop-shadow(0 0 5px var(--oc)); transform-box:fill-box; transform-origin:center; animation:orbBreathe 4.4s ease-in-out infinite; }
+  .orbsvg .o-ripple, .orbsvg .o-dash { transform-box:fill-box; transform-origin:center; }
+  .orbsvg .o-ripple { opacity:0; }
+  .orb[data-work="1"] .o-core { animation:orbPulse 1.6s ease-in-out infinite; }
+  .orb[data-work="1"] .o-ripple { animation:orbRipple 2s ease-out infinite; }
+  .orb[data-work="1"] .o-dash { animation:orbSpin 9s linear infinite; }
+  .orb[data-level="off"] .o-core { animation:none; opacity:.55; filter:none; }
+  .orbtx { display:flex; flex-direction:column; gap:1px; line-height:1.25; min-width:0; }
+  .orbtx b { font-size:15px; font-weight:650; letter-spacing:.01em; color:var(--oc); transition:color .4s; }
+  .orbtx span { font-size:12.5px; color:var(--sub); font-variant-numeric:tabular-nums; }
+  @keyframes orbBreathe { 0%,100% { opacity:.72; transform:scale(.94); } 50% { opacity:1; transform:scale(1); } }
+  @keyframes orbPulse { 0%,100% { opacity:.85; transform:scale(.9); } 50% { opacity:1; transform:scale(1.12); } }
+  @keyframes orbRipple { 0% { opacity:.6; transform:scale(1); } 100% { opacity:0; transform:scale(2.6); } }
+  @keyframes orbSpin { to { transform:rotate(360deg); } }
   .btn { border-color:var(--edge); background:rgba(255,255,255,.03); }
   .btn:hover { box-shadow:0 0 0 3px var(--accent-soft), 0 0 18px -6px var(--glow); }
   .pbtn { box-shadow:0 0 20px -6px var(--glow); }
@@ -492,6 +511,17 @@
   </div>
 
   <div class="summary">
+    <div class="orb" id="orb" role="status" aria-live="polite" data-level="ok" data-work="0">
+      <svg class="orbsvg" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+        <defs><radialGradient id="orbg" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="currentColor" stop-opacity=".34"/><stop offset=".62" stop-color="currentColor" stop-opacity=".07"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient></defs>
+        <circle cx="24" cy="24" r="23" fill="url(#orbg)"/>
+        <circle class="o-dash" cx="24" cy="24" r="19" fill="none" stroke="currentColor" stroke-width="1.1" stroke-opacity=".5" stroke-dasharray="1.6 5.2" stroke-linecap="round"/>
+        <circle cx="24" cy="24" r="13.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-opacity=".55"/>
+        <circle class="o-ripple" cx="24" cy="24" r="7.5" fill="none" stroke="currentColor" stroke-width="1.2"/>
+        <circle class="o-core" cx="24" cy="24" r="7.5" fill="currentColor"/>
+      </svg>
+      <span class="orbtx"><b id="orbst">待機中</b><span id="orbsub">確認しています…</span></span>
+    </div>
     <div class="chips num" id="chips"></div>
   </div>
 
@@ -1090,6 +1120,7 @@ function render() {
   const open = tabs.filter(isOpen), shown = open.filter(matches);
   const work = open.filter(busy).length, wait = open.filter((t) => t.kind === "claude" && !busy(t)).length;
   $("#chips").innerHTML = `<span class="w"><b>${work}</b>作業中</span><span><b>${wait}</b>待機中</span><span><b>${open.length}</b>開いているタブ</span>`;
+  orbState.work = work; orbState.open = open.length; updateOrb();
   $("#board").innerHTML = CATS.map((c) => {
     const mine = shown.filter((t) => t.category === c.id).sort((a, b) => (busy(b) ? 1 : 0) - (busy(a) ? 1 : 0) || (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
     return `<section class="col${mine.some(busy) ? " has-work" : ""}" aria-label="${esc(c.label)}"><header><h2>${esc(c.label)}</h2><span class="n num">${mine.length}</span><a class="go" href="/?cat=${c.id}">管理 →</a></header>
@@ -1300,14 +1331,32 @@ async function loadTools() {
   } catch { $("#tools").innerHTML = `<span class="empty">確認できませんでした</span>`; }
 }
 
+/* ---------- 状態の球(HUD): 作業中・要確認・要対応・切断を、色と動きと文字で示す ---------- */
+const orbState = { work: 0, open: 0 };
+function updateOrb() {
+  const w = $("#orb"); if (!w) return;
+  const off = $("#live").classList.contains("off");
+  const attn = $("#attn"), nAttn = (attn.hidden ? 0 : attn.children.length) + ($("#recover").hidden ? 0 : 1) + ($("#srvrec").hidden ? 0 : 1);
+  const bad = !attn.hidden && !!attn.querySelector("li.bad");
+  const level = off ? "off" : bad ? "bad" : nAttn ? "warn" : "ok", work = !off && orbState.work > 0;
+  const st = level === "off" ? "切断" : level === "bad" ? "要対応" : level === "warn" ? "要確認" : work ? "作業中" : "待機中";
+  // 補足文は、すぐ右のチップ(件数)と重ならないよう、数字ではなく、意味を伝える
+  const sub = level === "off" ? "ハブに、つながっていません" : nAttn ? `対応が必要なこと ${nAttn}件` : work ? "Claude が、作業しています" : "いまは、落ち着いています";
+  if (w.dataset.level !== level) w.dataset.level = level;
+  const wk = work ? "1" : "0"; if (w.dataset.work !== wk) w.dataset.work = wk;
+  if ($("#orbst").textContent !== st) $("#orbst").textContent = st;
+  if ($("#orbsub").textContent !== sub) $("#orbsub").textContent = sub;
+}
+
 /* ---------- 接続の表示・「対応が必要」の帯 ---------- */
-function setLive(ok) { $("#live").classList.toggle("off", !ok); $("#livetx").textContent = ok ? "接続中" : "切断されています"; }
+function setLive(ok) { $("#live").classList.toggle("off", !ok); $("#livetx").textContent = ok ? "接続中" : "切断されています"; updateOrb(); }
 const foldKey = "hub.notices.folded";
 function syncNotices() {
   const n = ($("#attn").hidden ? 0 : $("#attn").children.length) + ($("#recover").hidden ? 0 : 1) + ($("#srvrec").hidden ? 0 : 1);
   $("#notices").hidden = n === 0; $("#ncount").textContent = n;
   const f = localStorage.getItem(foldKey) === "1";
   $("#notices").classList.toggle("folded", f); $("#nfold").textContent = f ? "開く" : "折りたたむ"; $("#nfold").setAttribute("aria-expanded", String(!f));
+  updateOrb();
 }
 $("#nfold").addEventListener("click", () => { localStorage.setItem(foldKey, localStorage.getItem(foldKey) === "1" ? "0" : "1"); syncNotices(); });
 const nobs = new MutationObserver(syncNotices);
