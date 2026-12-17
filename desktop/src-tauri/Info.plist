@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>声でハブを操作するために、Control+Option+V を押している間だけ、マイクを使います。録音は保存せず、Mac の中だけで文字にします。</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>話した内容を、Mac の中だけで文字にするために、音声認識を使います。音声や文字は、外へ送りません。</string>
+</dict>
+</plist>

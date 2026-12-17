@@ -27,6 +27,11 @@ const reportsettings = require("./reportsettings").create({ file: path.join(DATA
 const reportmask = require("./reportmask");
 const reportai = require("./reportai");
 const reportfacts = require("./reportfacts").create({ calendar: calendarMod, tabs: () => tabsMod.view(), cmdlogFile: path.join(DATA_DIR, "cmdlog.jsonl") });
+const voice = require("./voice").create({
+  tabs: () => tabsMod.view(), calendar: calendarMod,
+  system: () => systemMod.snapshot(tabsMod.view().open.map((t) => t.cwd)),
+  reports: { get: (k, d) => reports.get(k, d), daily: (d, o) => reports.daily(d, o) },
+});
 const reports = require("./reports").create({ dir: path.join(DATA_DIR, "reports"), exportDir: path.join(os.homedir(), "Terminal Hub 日報"), facts: reportfacts, settings: reportsettings, home: os.homedir() });
 const launchers = launchersMod.create({ file: path.join(DATA_DIR, "launchers.json") });
 
@@ -197,6 +202,23 @@ const server = http.createServer(async (req, res) => {
 
       // 重いもの(CPU・メモリを多く使っているタブとアプリ)。読むだけ。コマンドの引数は、集めない
       if (parts[1] === "procs" && parts.length === 2 && req.method === "GET") return json(res, 200, await heavy.collect(tabsMod.view().open));
+
+      // 声の操作。聞き取りは、デスクトップアプリが、Mac の中で行い、文字になったものだけが、ここへ来る。
+      // 答えられるのは、見るだけのこと。日報の作成(AI へ送る)は、「はい」と言うまで、実行しない。
+      if (parts[1] === "voice") {
+        try {
+          if (parts.length === 2 && req.method === "GET") return json(res, 200, voice.view());
+          if (parts[2] === "state" && req.method === "POST") { const b = await readBody(req); return json(res, 200, voice.setState(b.state, b.message)); }
+          if (parts[2] === "command" && req.method === "POST") {
+            const b = await readBody(req); const r = await voice.handle(b.text);
+            if (url.searchParams.get("format") === "speech") { res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }); return res.end(r.spoken); }
+            return json(res, 200, r);
+          }
+        } catch (e) {
+          if (e instanceof SyntaxError || e.message === "too large") { const b = new Error("送られた内容の形が、正しくありません"); b.code = 400; e = b; }
+          return failWith(res, e);
+        }
+      }
 
       // メニューバー(デスクトップアプリの画面上部のアイコン)に出す、短い状況。題名や依頼文は、含めない
       if (parts[1] === "menubar" && parts.length === 2 && req.method === "GET") {

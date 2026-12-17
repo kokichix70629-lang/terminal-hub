@@ -3,12 +3,14 @@
 //       ③ ウィンドウの外へ出るリンクは、Mac の標準ブラウザで開く
 //       ④ メニューバーに常駐する(作業中の数・ホームを開く・起動台の起動・終了)。窓を閉じても、終了しない
 //       ⑤ どのアプリを使っていても、ショートカット(Control + Option + H)で、窓を出し入れする
+//       ⑥ 声の操作: Control + Option + V を「押している間だけ」マイクで聞き、Mac の中で文字にして、Terminal Hub に渡す(下の「声の操作」)
 // 記録・分類などの本体は、これまでどおり Node のサーバー側(~/terminal-hub)が行う。
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::process::Command;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::Mutex;
 use std::time::Duration;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -115,11 +117,11 @@ fn status_line(st: Option<&Status>) -> String {
 }
 
 /// ローカルの Terminal Hub に、HTTP で、問い合わせる(外へは、出ない)。本文だけ返す。
-fn http(method: &str, path: &str) -> Option<String> {
+fn http_with(method: &str, path: &str, body: Option<&str>, read_ms: u64) -> Option<String> {
     let addr: SocketAddr = ([127, 0, 0, 1], PORT).into();
     let mut s = TcpStream::connect_timeout(&addr, Duration::from_millis(600)).ok()?;
-    let _ = s.set_read_timeout(Some(Duration::from_millis(2500)));
-    let body = if method == "POST" { "{}" } else { "" };
+    let _ = s.set_read_timeout(Some(Duration::from_millis(read_ms)));
+    let body = body.unwrap_or("");
     let ct = if method == "POST" { format!("Content-Type: application/json\r\nContent-Length: {}\r\n", body.len()) } else { String::new() };
     let req = format!("{method} {path} HTTP/1.0\r\nHost: localhost:{PORT}\r\n{ct}Connection: close\r\n\r\n{body}");
     s.write_all(req.as_bytes()).ok()?;
@@ -128,6 +130,114 @@ fn http(method: &str, path: &str) -> Option<String> {
     let all = String::from_utf8_lossy(&buf).to_string();
     if !(all.starts_with("HTTP/1.0 200") || all.starts_with("HTTP/1.1 200")) { return None; }
     all.split_once("\r\n\r\n").map(|(_, b)| b.to_string())
+}
+fn http(method: &str, path: &str) -> Option<String> { http_with(method, path, if method == "POST" { Some("{}") } else { None }, 2500) }
+
+// ---------- 声の操作(押している間だけ聞く) ----------
+// Control + Option + V を押している間だけ、同じアプリの中にある小さな部品(thub-listen)が、マイクで聞く。
+// 文字にするのは、Mac の中だけ(端末内の音声認識)。録音は保存しない。文字になったものだけを、ローカルの Terminal Hub に渡し、
+// 返ってきた答えを、Mac の読み上げ(say)で話す。常に聞き続けることは、しない(押していない間は、マイクを使わない)。
+static VOICE_IN: Mutex<Option<ChildStdin>> = Mutex::new(None);
+static SAY: Mutex<Option<Child>> = Mutex::new(None);
+
+fn json_escape(s: &str) -> String {
+    let mut o = String::with_capacity(s.len() + 8);
+    for c in s.chars() {
+        match c {
+            '"' => o.push_str("\\\""), '\\' => o.push_str("\\\\"),
+            '\n' => o.push_str("\\n"), '\r' => o.push_str("\\r"), '\t' => o.push_str("\\t"),
+            c if (c as u32) < 0x20 => o.push(' '),
+            c => o.push(c),
+        }
+    }
+    o
+}
+
+#[derive(Debug, PartialEq)]
+enum Line { Ready, Partial, Final(String), Error(String), Other }
+fn parse_line(l: &str) -> Line {
+    if l == "R:" { Line::Ready }
+    else if l.starts_with("L:") { Line::Partial }
+    else if let Some(t) = l.strip_prefix("F:") { Line::Final(t.trim().to_string()) }
+    else if let Some(c) = l.strip_prefix("E:") { Line::Error(c.trim().to_string()) }
+    else { Line::Other }
+}
+fn error_message(code: &str) -> &'static str {
+    match code {
+        "mic_denied" => "マイクの許可が、ありません。システム設定の、プライバシーとセキュリティで、Terminal Hub を許可してください。",
+        "speech_denied" => "音声認識の許可が、ありません。システム設定の、プライバシーとセキュリティで、Terminal Hub を許可してください。",
+        "no_on_device" => "この Mac では、Mac の中だけで行う音声認識が、使えないため、声の操作は、動きません。",
+        "no_input_device" => "マイクが、見つかりません。",
+        _ => "声を、文字にできませんでした。",
+    }
+}
+
+fn voice_state(state: &str, msg: &str) {
+    let body = if msg.is_empty() { format!("{{\"state\":\"{state}\"}}") } else { format!("{{\"state\":\"{state}\",\"message\":\"{}\"}}", json_escape(msg)) };
+    let _ = http_with("POST", "/api/voice/state", Some(&body), 2500);
+}
+fn play(name: &str) {
+    if let Ok(mut c) = Command::new("/usr/bin/afplay").arg(format!("/System/Library/Sounds/{name}.aiff")).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+        std::thread::spawn(move || { let _ = c.wait(); });
+    }
+}
+fn stop_speaking() {
+    if let Some(mut c) = SAY.lock().unwrap().take() { let _ = c.kill(); let _ = c.wait(); }
+}
+fn speak(text: &str) {
+    stop_speaking();
+    let t: String = text.chars().take(300).collect();
+    if t.trim().is_empty() { return; }
+    if let Ok(c) = Command::new("/usr/bin/say").args(["-v", "Kyoko", "-r", "185", "--"]).arg(&t).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+        *SAY.lock().unwrap() = Some(c);
+    }
+}
+fn voice_handle_text(text: &str) {
+    voice_state("thinking", "");
+    let body = format!("{{\"text\":\"{}\"}}", json_escape(text));
+    match http_with("POST", "/api/voice/command?format=speech", Some(&body), 25000) {
+        Some(spoken) => speak(&spoken),
+        None => { let m = "Terminal Hub から、答えが、ありませんでした。Terminal Hub を、再起動してみてください。"; voice_state("error", m); speak(m); }
+    }
+}
+
+fn voice_start() {
+    if VOICE_IN.lock().unwrap().is_some() { return; }      // 押しっぱなしの重複・連打では、2つ目を作らない
+    stop_speaking();
+    let helper = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("thub-listen"))).filter(|h| h.exists());
+    let Some(helper) = helper else {
+        std::thread::spawn(|| { voice_state("error", "声の部品が、見つかりません"); speak("声の部品が、見つかりません。アプリを、作り直してください。"); });
+        return;
+    };
+    let Ok(mut child) = Command::new(&helper).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else {
+        std::thread::spawn(|| { voice_state("error", "声の部品を、起動できませんでした"); });
+        return;
+    };
+    let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else { let _ = child.kill(); return; };
+    *VOICE_IN.lock().unwrap() = Some(stdin);
+    play("Tink");
+    std::thread::spawn(move || {
+        voice_state("listening", "");
+        let mut answered = false;
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            match parse_line(&line) {
+                Line::Final(t) => { answered = true; voice_handle_text(&t); }
+                Line::Error(c) => { answered = true; let m = error_message(&c); voice_state("error", m); speak(m); }
+                _ => {}
+            }
+        }
+        let _ = child.wait();
+        *VOICE_IN.lock().unwrap() = None;
+        if !answered { voice_state("idle", ""); }
+    });
+}
+fn voice_stop() {
+    let taken = VOICE_IN.lock().unwrap().take();
+    if let Some(mut s) = taken {
+        let _ = s.write_all(b"stop\n");
+        play("Pop");
+        // s をここで閉じる(入力が閉じられても、部品は、聞き終わる)
+    }
 }
 
 fn fetch_status() -> Option<Status> { http("GET", "/api/menubar").map(|b| parse_status(&b)) }
@@ -218,10 +328,14 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 
 fn main() {
     let hotkey = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyH);   // Control + Option + H
+    let voicekey = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyV);   // Control + Option + V(押している間だけ聞く)
     let app = tauri::Builder::default()
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(move |app, sc, ev| { if sc == &hotkey && ev.state() == ShortcutState::Pressed { toggle_main(app); } })
+                .with_handler(move |app, sc, ev| {
+                    if sc == &hotkey && ev.state() == ShortcutState::Pressed { toggle_main(app); }
+                    if sc == &voicekey { match ev.state() { ShortcutState::Pressed => voice_start(), ShortcutState::Released => voice_stop() } }
+                })
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![ensure_hub])
@@ -231,6 +345,7 @@ fn main() {
         })
         .setup(move |app| {
             use tauri_plugin_global_shortcut::GlobalShortcutExt;
+            let _ = app.global_shortcut().register(voicekey);
             let _ = app.global_shortcut().register(hotkey);   // 他のアプリが、同じキーを使っていれば、登録できない(その場合も、アプリは、動く)
             setup_tray(app.handle())?;
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -278,6 +393,22 @@ mod tests {
         port
     }
 
+    #[test] fn json_text_is_escaped() {
+        assert_eq!(json_escape("a\"b\\c\nd\te"), "a\\\"b\\\\c\\nd\\te");
+        assert_eq!(json_escape("日報を作って\u{0}"), "日報を作って ");
+    }
+    #[test] fn helper_lines_are_parsed() {
+        assert_eq!(parse_line("R:"), Line::Ready);
+        assert_eq!(parse_line("L:作業"), Line::Partial);
+        assert_eq!(parse_line("F:  作業中のタブは "), Line::Final("作業中のタブは".to_string()));
+        assert_eq!(parse_line("F:"), Line::Final(String::new()));
+        assert_eq!(parse_line("E:mic_denied"), Line::Error("mic_denied".to_string()));
+        assert_eq!(parse_line("???"), Line::Other);
+    }
+    #[test] fn every_helper_error_has_a_message() {
+        for c in ["mic_denied", "speech_denied", "no_on_device", "no_input_device", "recognition_failed", "whatever"] { assert!(!error_message(c).is_empty()); }
+        assert!(error_message("mic_denied").contains("マイク"));
+    }
     #[test] fn hub_is_recognised() { assert!(hub_ready(serve("<title>Terminal Hub</title>"))); }
     #[test] fn other_app_on_the_port_is_not_hub() { assert!(!hub_ready(serve("<title>Something Else</title>"))); }
     #[test] fn closed_port_is_not_hub() {

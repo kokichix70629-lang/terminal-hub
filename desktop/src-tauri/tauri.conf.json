@@ -24,6 +24,11 @@
     ],
     "category": "public.app-category.developer-tools",
     "shortDescription": "Terminal のタブを記録・分類・復元する",
-    "copyright": "MIT License"
+    "copyright": "MIT License",
+    "macOS": {
+      "files": {
+        "MacOS/thub-listen": "bin/thub-listen"
+      }
+    }
   }
 }

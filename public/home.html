@@ -186,6 +186,12 @@
   .orb[data-work="1"] .o-ripple { animation:orbRipple 2s ease-out infinite; }
   .orb[data-work="1"] .o-dash { animation:orbSpin 9s linear infinite; }
   .orb[data-level="off"] .o-core { animation:none; opacity:.55; filter:none; }
+  .orb[data-voice="error"] { --oc:var(--warn); }
+  .orb[data-voice="listening"] .o-core { animation:orbPulse .9s ease-in-out infinite; }
+  .orb[data-voice="listening"] .o-ripple { animation:orbRipple 1.1s ease-out infinite; }
+  .orb[data-voice="listening"] .o-dash { animation:orbSpin 3s linear infinite; }
+  .orb[data-voice="thinking"] .o-dash { animation:orbSpin 2.2s linear infinite; }
+  .orbtx span { max-width:min(46ch,60vw); overflow-wrap:anywhere; }
   .orbtx { display:flex; flex-direction:column; gap:1px; line-height:1.25; min-width:0; }
   .orbtx b { font-size:15px; font-weight:650; letter-spacing:.01em; color:var(--oc); transition:color .4s; }
   .orbtx span { font-size:12.5px; color:var(--sub); font-variant-numeric:tabular-nums; }
@@ -511,7 +517,7 @@
   </div>
 
   <div class="summary">
-    <div class="orb" id="orb" role="status" aria-live="polite" data-level="ok" data-work="0">
+    <div class="orb" id="orb" role="status" aria-live="polite" data-level="ok" data-work="0" data-voice="" title="アプリの窓では、Control+Option+V を押している間、声で操作できます">
       <svg class="orbsvg" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
         <defs><radialGradient id="orbg" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="currentColor" stop-opacity=".34"/><stop offset=".62" stop-color="currentColor" stop-opacity=".07"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient></defs>
         <circle cx="24" cy="24" r="23" fill="url(#orbg)"/>
@@ -1333,6 +1339,14 @@ async function loadTools() {
 
 /* ---------- 状態の球(HUD): 作業中・要確認・要対応・切断を、色と動きと文字で示す ---------- */
 const orbState = { work: 0, open: 0 };
+let voiceView = { state: "idle", heard: "", reply: "", intent: "", seq: -1 };
+async function pollVoice() {
+  try {
+    const r = await fetch("/api/voice", { cache: "no-store" }); if (!r.ok) return;
+    const v = await r.json();
+    if (v.seq !== voiceView.seq || v.reply !== voiceView.reply || v.state !== voiceView.state) { voiceView = v; updateOrb(); }
+  } catch (_) { /* つながらないときは、何もしない(接続の表示が、別に、知らせる) */ }
+}
 function updateOrb() {
   const w = $("#orb"); if (!w) return;
   const off = $("#live").classList.contains("off");
@@ -1342,10 +1356,20 @@ function updateOrb() {
   const st = level === "off" ? "切断" : level === "bad" ? "要対応" : level === "warn" ? "要確認" : work ? "作業中" : "待機中";
   // 補足文は、すぐ右のチップ(件数)と重ならないよう、数字ではなく、意味を伝える
   const sub = level === "off" ? "ハブに、つながっていません" : nAttn ? `対応が必要なこと ${nAttn}件` : work ? "Claude が、作業しています" : "いまは、落ち着いています";
+  // 声の操作(アプリの窓で、Control+Option+V を押している間)。いま聞いている・考えている・直近の答え(20秒)を、球の言葉に出す
+  const vs = voiceView.state === "listening" || voiceView.state === "thinking" ? voiceView.state : (voiceView.intent === "error" && voiceView.reply ? "error" : "");
+  let st2 = st, sub2 = sub;
+  if (vs === "listening") { st2 = "聞いています"; sub2 = "話してください。離すと、答えます"; }
+  else if (vs === "thinking") { st2 = "考えています"; sub2 = voiceView.heard ? `「${voiceView.heard}」` : "しばらく、お待ちください"; }
+  else if (voiceView.reply) {
+    st2 = voiceView.intent === "error" ? "声の操作(うまくいきませんでした)" : "声の操作";
+    sub2 = (voiceView.heard ? `「${voiceView.heard.slice(0, 40)}」 → ` : "") + voiceView.reply.slice(0, 120);
+  }
+  if ((w.dataset.voice || "") !== vs) w.dataset.voice = vs;
   if (w.dataset.level !== level) w.dataset.level = level;
   const wk = work ? "1" : "0"; if (w.dataset.work !== wk) w.dataset.work = wk;
-  if ($("#orbst").textContent !== st) $("#orbst").textContent = st;
-  if ($("#orbsub").textContent !== sub) $("#orbsub").textContent = sub;
+  if ($("#orbst").textContent !== st2) $("#orbst").textContent = st2;
+  if ($("#orbsub").textContent !== sub2) $("#orbsub").textContent = sub2;
 }
 
 /* ---------- 接続の表示・「対応が必要」の帯 ---------- */
@@ -1405,6 +1429,7 @@ loadDock(); setInterval(() => { if (!document.hidden && dockOpen === null) loadD
 loadCalendar(); setInterval(() => { if (!document.hidden) loadCalendar(); }, 30000);   // サーバーは、5分ごとにしか、Google に取りに行かない
 loadRep(); setInterval(() => { if (!document.hidden) loadRep(); }, 30000);
 loadRepSettings();
+pollVoice(); setInterval(() => { if (!document.hidden) pollVoice(); }, 1500);   // 声の操作の状態(聞いている・考えている・直近の答え)
 </script>
 </body>
 </html>
