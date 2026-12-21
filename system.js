@@ -15,6 +15,22 @@ const short = (p) => (p && p.startsWith(HOME()) ? "~" + p.slice(HOME().length) :
 
 /* ---------- 解析(外から文字列を渡して試験できるように、実行と分けてある) ---------- */
 
+// Outlook の Dock のバッジ(未読の数字)。`lsappinfo info -only StatusLabel "Microsoft Outlook"` の出力を読む。
+//   動いていて、バッジあり:  "StatusLabel"={ "label"="12" }
+//   動いていて、バッジなし:  "StatusLabel"={ "label"="" }          (未読0件か、Outlook の「Dock にバッジを表示」がオフ)
+//   動いていない:            "StatusLabel"=NULL など
+// 読むのは、数字だけ。メールの中身・差出人・件名には、触れない。
+function parseBadge(text) {
+  const t = String(text || "");
+  const m = t.match(/"label"\s*=\s*"([^"]*)"/);
+  if (!m) return { running: false, unread: null, more: false };
+  const raw = m[1].normalize("NFKC").replace(/[,\s]/g, "");
+  if (raw === "") return { running: true, unread: 0, more: false };
+  const d = raw.match(/^(\d{1,6})(\+?)$/);
+  if (!d) return { running: true, unread: null, more: false };      // 「•」など、数字でない印は、件数として扱わない
+  return { running: true, unread: Number(d[1]), more: d[2] === "+" };
+}
+
 // vm_stat: ページ数から、使用量を出す。使用中 = アクティブ + 固定 + 圧縮に使われている分(アクティビティモニタの「使用メモリ」に近い値)
 function parseVmStat(text, totalBytes) {
   const page = Number((/page size of (\d+) bytes/.exec(text) || [])[1]) || 16384;
@@ -207,6 +223,7 @@ async function snapshot(extraDirs = []) {
   ]);
   const cpus = os.cpus();
   const hidden = readHidden();
+  const mail = await cached("mail", 15000, async () => parseBadge(await run("/usr/bin/lsappinfo", ["info", "-only", "StatusLabel", "Microsoft Outlook"], 2000)));
   return {
     at: Date.now(),
     chip: (cpus[0] && cpus[0].model || "").replace(/\(R\)|\(TM\)/g, "").trim(),
@@ -220,8 +237,9 @@ async function snapshot(extraDirs = []) {
     repos: rp.filter((r) => !hidden.includes(r.path)),
     hidden: rp.filter((r) => hidden.includes(r.path)).map((r) => ({ name: r.name, path: r.path, changed: r.changed })),
     agents: ag,
+    mail: { app: "Outlook", ...mail },
   };
 }
 
 const bust = (key) => memo.delete(key);   // 保存(コミット)のあと、プロジェクトの一覧を、すぐ読み直すため
-module.exports = { bust, launcherOk, portsNow, vitals, bootMs, setRepoHidden, validRepoPath, snapshot, parseVmStat, parsePmset, parseDf, parseLsofListen, devServers, parseGitStatus, parseLaunchctlList };
+module.exports = { parseBadge, bust, launcherOk, portsNow, vitals, bootMs, setRepoHidden, validRepoPath, snapshot, parseVmStat, parsePmset, parseDf, parseLsofListen, devServers, parseGitStatus, parseLaunchctlList };

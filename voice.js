@@ -29,7 +29,7 @@ const dur = (min) => {
 const clip = (s, n = 18) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n) + "…" : s; };
 const list = (a) => a.join("、");
 
-const HELP = "答えられるのは、作業中のタブ、今日の予定、バッテリー、Macの状態、未送信、動いているサーバー、そして日報の作成です。";
+const HELP = "答えられるのは、作業中のタブ、今日の予定、バッテリー、Macの状態、未送信、メールの未読、動いているサーバー、そして日報の作成です。";
 
 const HIST_MS = 10 * 60 * 1000;   // 続きの質問(「その後3件も」)のために、直前のやりとりを、10分だけ覚える
 
@@ -96,6 +96,13 @@ function create({ tabs, system, calendar, reports, ai = null, settings = () => (
     if (s.disk) bits.push(`ディスクは ${s.disk.pct}パーセント`);
     return bits.length ? `${list(bits)}、使っています。` : "Macの情報を、読み取れませんでした。";
   }
+  async function aMail() {
+    const m = (await system()).mail;
+    if (!m || !m.running) return "Outlook が、動いていません。";
+    if (m.unread == null) return "未読の件数を、読み取れませんでした。";
+    if (m.unread === 0) return "未読メールは、ありません。ただし、Outlook の Dock のバッジ表示が、オフの場合は、数字を読めません。";
+    return `Outlook の未読メールは、${m.unread}件${m.more ? "以上" : ""}です。`;
+  }
   async function aGit() {
     const s = await system();
     const repos = (s.repos || []);
@@ -155,6 +162,7 @@ function create({ tabs, system, calendar, reports, ai = null, settings = () => (
     [/日報|週報/, "report", null],
     [/(予定|スケジュール|カレンダー|ミーティング|会議|打ち合わせ)/, "calendar", aCalendar],
     [/(バッテリー|電池|充電)/, "battery", aBattery],
+    [/(メール|めーる|outlook|アウトルック|未読|新着)/, "mail", aMail],
     [/(未送信|送信してない|プッシュ|ぷっしゅ|未保存|コミット|ギット|git|保存してない)/, "git", aGit],
     [/(サーバー|ポート|localhost|ローカルホスト)/, "servers", aServers],
     [/(cpu|メモリ|ディスク|容量|マック|mac|重い|状態|負荷)/, "mac", aMac],

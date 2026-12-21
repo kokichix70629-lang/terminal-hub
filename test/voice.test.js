@@ -117,3 +117,14 @@ test("聞き取った文章は、長さと制御文字を、整える", async ()
   const r = await v.handle("バッテリー\u0000\n" + "あ".repeat(500));
   assert.ok(r.heard.length <= 200); assert.ok(!/[\u0000-\u001f]/.test(r.heard));
 });
+
+test("メール: Outlook の未読の件数を、答える。動いていない・読めない・0件も、正直に", async () => {
+  const mk = (mail) => make({ sys: { mail } }).v;
+  assert.match((await mk({ running: true, unread: 12, more: false }).handle("メールは?")).reply, /未読メールは、12件です/);
+  assert.match((await mk({ running: true, unread: 99, more: true }).handle("Outlookの未読は")).reply, /99件以上/);
+  assert.match((await mk({ running: true, unread: 0 }).handle("新着メールある?")).reply, /ありません.*バッジ表示が、オフ/);
+  assert.match((await mk({ running: false, unread: null }).handle("メール")).reply, /動いていません/);
+  assert.match((await mk({ running: true, unread: null }).handle("未読は?")).reply, /読み取れませんでした/);
+  assert.equal((await mk(undefined).handle("メールは")).intent, "mail");
+  assert.equal((await make().v.handle("未送信は")).intent, "git", "「未送信」は、これまでどおり、GitHub のこと");
+});

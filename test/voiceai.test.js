@@ -101,3 +101,9 @@ test("AI の設定が、無い・壊れているときも、落ちない", async
   const { v } = make({ extra: { ai: null } }); assert.equal((await v.handle("天気は?")).intent, "unknown");
   const w = make({ extra: { settings: () => null } }); assert.equal((await w.v.handle("天気は?")).intent, "ai");
 });
+
+test("AI に渡す事実: Outlook は、未読の件数だけ(動いていない・読めないときは、入れない)", () => {
+  assert.deepEqual(AI.buildFacts({ sys: { mail: { running: true, unread: 12, more: false } } }).outlookUnread, { count: 12, atLeast: false });
+  assert.equal(AI.buildFacts({ sys: { mail: { running: false, unread: null } } }).outlookUnread, undefined);
+  assert.equal(AI.buildFacts({ sys: { mail: { running: true, unread: null } } }).outlookUnread, undefined);
+});

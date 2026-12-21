@@ -1291,9 +1291,16 @@ function renderSystem() {
   if (dirty.length) al.push(["dirty:" + dirty.map((r) => r.path).sort().join(","), "", `未保存の変更が多いプロジェクト: ${dirty.map((r) => `${r.name}(${r.changed}件)`).join("、")}`, dirty]);
   const ahead = (sys.repos || []).filter((r) => r.ahead > 0);
   if (ahead.length) al.push(["ahead:" + ahead.map((r) => r.path).sort().join(","), "", `GitHub に未送信: ${ahead.map((r) => `${r.name}(${r.ahead}件)`).join("、")}`]);
+  // Outlook の未読メール(Dock のバッジの数字だけを読む)。✕で消したら、件数が、増えるまで、出さない(読んで減っても、出ない)
+  const mailN = sys.mail && Number.isInteger(sys.mail.unread) && sys.mail.unread > 0 ? sys.mail.unread : 0;
+  if (mailN) al.push(["mail:" + mailN, "", `Outlook に未読メール: ${mailN}${sys.mail.more ? "件以上" : "件"}`]);
+  const mailGoneN = (k) => (/^mail:\d+$/.test(k) ? Number(k.slice(5)) : -1);
   // 条件が消えた通知は、「消した」の記録からも外す(また起きたときは、もう一度、出る)
-  const keep = new Set(al.map((x) => x[0])), gone = readGone().filter((k) => keep.has(k)); if (gone.length !== readGone().length) writeGone(gone);
-  const shownAl = al.filter((x) => !gone.includes(x[0]));
+  const keep = new Set(al.map((x) => x[0])), allGone = readGone();
+  const gone = allGone.filter((k) => keep.has(k) || (mailN && mailGoneN(k) >= mailN));
+  if (gone.length !== allGone.length) writeGone(gone);
+  const mailHidden = mailN && gone.some((k) => mailGoneN(k) >= mailN);
+  const shownAl = al.filter((x) => !gone.includes(x[0]) && !(mailGoneN(x[0]) >= 0 && mailHidden));
   $("#attnrestore").hidden = gone.length === 0; $("#attnrestore").textContent = `消した通知 ${gone.length}件を戻す`;
   const at = $("#attn"); at.hidden = !shownAl.length;
   at.innerHTML = shownAl.map(([id, k, t, acts]) => `<li class="${k}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3zM12 10v5M12 18h.01"/></svg><span class="tx">${esc(t)}</span>${(acts || []).slice(0, 3).map((r) => `<button class="mini savebtn" type="button" data-save="${esc(r.path)}" title="${esc(r.name)} の変更を、手元の履歴に残します(GitHub へは送りません)">${esc(r.name)} を保存…</button>`).join("")}<button class="x" type="button" data-attn-x="${esc(id)}" aria-label="この通知を消す" title="この通知を消す(状況が変われば、また出ます)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></li>`).join("");

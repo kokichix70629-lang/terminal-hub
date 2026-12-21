@@ -34,6 +34,7 @@ function buildFacts({ tabs = [], events = [], sys = {}, now = Date.now(), tz = "
     tabCounts: { open: tabs.length, claudeWorking: claude.filter((t) => t.status === "busy").length, claudeIdle: claude.filter((t) => t.status !== "busy").length },
     events: events.slice(0, MAX_EVENTS).map((e) => ({ title: sendEventTitles ? m(e.title) : "予定", start: e.allDay ? when(e.start, tz).split(" ")[0] + " 終日" : when(e.start, tz), end: e.allDay ? "" : when(e.end, tz).split(" ")[1] })),
   };
+  if (sys.mail && sys.mail.running && Number.isInteger(sys.mail.unread)) out.outlookUnread = { count: sys.mail.unread, atLeast: !!sys.mail.more };
   if (sys.battery) out.battery = { percent: sys.battery.pct, charging: !!sys.battery.charging, remainingMinutes: sys.battery.estimateMin || null };
   if (sys.cpu || sys.mem || sys.disk) out.mac = { cpuPercent: sys.cpu && sys.cpu.pct, memoryPercent: sys.mem && sys.mem.pct, diskPercent: sys.disk && sys.disk.pct };
   if (Array.isArray(sys.repos)) out.projects = sys.repos.filter((r) => r.ahead > 0 || r.changed > 0).slice(0, MAX_REPOS).map((r) => ({ name: m(r.name, 40), unpushedCommits: r.ahead || 0, unsavedChanges: r.changed || 0 }));

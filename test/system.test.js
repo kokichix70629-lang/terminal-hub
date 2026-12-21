@@ -74,3 +74,16 @@ test("バッテリー: 放電・充電・見積もりなし・満充電・電源
   const full = parsePmset(row("AC Power", "100%; charged; 0:00 remaining")); assert.ok(full.state === "charged" && full.charging);
   const acOnly = parsePmset(row("AC Power", "80%; AC attached; not charging")); assert.ok(!acOnly.charging && acOnly.ac && acOnly.remaining === "");
 });
+
+// ---- Outlook の未読(Dock のバッジの数字だけ) ----
+test("parseBadge: バッジの数字だけを読む。数字でない印・動いていないときは、件数にしない", () => {
+  const { parseBadge } = require("../system");
+  const L = (v) => `"StatusLabel"={ "label"="${v}" }`;
+  assert.deepEqual(parseBadge(L("12")), { running: true, unread: 12, more: false });
+  assert.deepEqual(parseBadge(L("")), { running: true, unread: 0, more: false });
+  assert.deepEqual(parseBadge(L("1,234")), { running: true, unread: 1234, more: false });
+  assert.deepEqual(parseBadge(L("99+")), { running: true, unread: 99, more: true });
+  assert.deepEqual(parseBadge(L("１２")), { running: true, unread: 12, more: false }, "全角の数字も読む");
+  for (const bad of [L("•"), L("12; rm -rf"), L("abc"), L("1234567")]) assert.deepEqual(parseBadge(bad), { running: true, unread: null, more: false }, bad);
+  for (const off of ['"StatusLabel"=NULL', "", null, undefined]) assert.deepEqual(parseBadge(off), { running: false, unread: null, more: false });
+});
