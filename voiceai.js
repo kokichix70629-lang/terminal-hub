@@ -37,6 +37,7 @@ function buildFacts({ tabs = [], events = [], sys = {}, now = Date.now(), tz = "
   if (sys.mail && sys.mail.running && Number.isInteger(sys.mail.unread)) out.outlookUnread = { count: sys.mail.unread, atLeast: !!sys.mail.more };
   if (sys.battery) out.battery = { percent: sys.battery.pct, charging: !!sys.battery.charging, remainingMinutes: sys.battery.estimateMin || null };
   if (sys.cpu || sys.mem || sys.disk) out.mac = { cpuPercent: sys.cpu && sys.cpu.pct, memoryPercent: sys.mem && sys.mem.pct, diskPercent: sys.disk && sys.disk.pct };
+  if (sys.mem && sys.mem.level) out.memoryTrouble = { level: sys.mem.level, swapUsedGB: Math.round((sys.mem.swapUsed || 0) / 1e8) / 10, heaviestApps: (sys.mem.apps || []).slice(0, 3).map((a) => ({ name: m(a.name, 40), gb: Math.round(a.bytes / 1e8) / 10 })) };
   if (Array.isArray(sys.repos)) out.projects = sys.repos.filter((r) => r.ahead > 0 || r.changed > 0).slice(0, MAX_REPOS).map((r) => ({ name: m(r.name, 40), unpushedCommits: r.ahead || 0, unsavedChanges: r.changed || 0 }));
   if (Array.isArray(sys.ports)) out.servers = sys.ports.slice(0, MAX_PORTS).map((p) => ({ port: p.port, name: m(String(p.cwd || "").split("/").filter(Boolean).pop() || p.cmd || "", 40) }));
   out.history = history.slice(-3).map((h) => ({ question: m(h.q, 100), answer: m(h.a, 200) }));

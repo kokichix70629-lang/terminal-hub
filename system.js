@@ -15,6 +15,55 @@ const short = (p) => (p && p.startsWith(HOME()) ? "~" + p.slice(HOME().length) :
 
 /* ---------- 解析(外から文字列を渡して試験できるように、実行と分けてある) ---------- */
 
+// メモリの余裕。macOS は、メモリが足りなくなると、中身を圧縮し、それでも足りない分を、ディスク(スワップ)に逃がす。
+// 「使用中のメモリ」の%だけでは、この状態を見つけられない(8GB の Mac で、スワップを 9.7GB 使っていても、70% と出ていた)。
+//   sysctl vm.swapusage:  vm.swapusage: total = 7168.00M  used = 6254.12M  free = 913.88M  (encrypted)
+function parseSwap(text) {
+  const m = /total\s*=\s*([\d.]+)M\s+used\s*=\s*([\d.]+)M\s+free\s*=\s*([\d.]+)M/.exec(String(text || ""));
+  if (!m) return null;
+  const MB = 1048576;
+  return { total: Math.round(Number(m[1]) * MB), used: Math.round(Number(m[2]) * MB), free: Math.round(Number(m[3]) * MB) };
+}
+// sysctl -n kern.memorystatus_vm_pressure_level: 1=正常 2=注意 4=危険。(スワップを 6GB 使っていても 1 のままのことがあるので、これだけでは、決めない)
+function parsePressure(text) { const n = Number(String(text || "").trim()); return n === 4 ? "critical" : n === 2 ? "warn" : n === 1 ? "normal" : null; }
+// 注意: スワップが、物理メモリの半分以上。 要対応: 物理メモリ以上、または macOS が「危険」と言うとき
+function memLevel({ total, swapUsed, pressure }) {
+  if (pressure === "critical" || (total > 0 && swapUsed >= total)) return "crit";
+  if (pressure === "warn" || (total > 0 && swapUsed >= total * 0.5)) return "warn";
+  return "ok";
+}
+// top -l 1 -o mem -stats pid,mem,command の「MEM」は、圧縮されている分を含む(例: 1665M, 1.2G, 512K, 100M+, 941M-)
+const SIZE_UNIT = { B: 1, K: 1024, M: 1048576, G: 1073741824 };
+function parseTopMem(text) {
+  const out = []; let on = false;
+  for (const line of String(text || "").split("\n")) {
+    if (/^\s*PID\s+MEM/.test(line)) { on = true; continue; }
+    if (!on) continue;
+    const m = /^\s*(\d+)\s+([\d.]+)([BKMG])[+-]?\s/.exec(line);
+    if (m) out.push({ pid: Number(m[1]), bytes: Math.round(Number(m[2]) * SIZE_UNIT[m[3]]) });
+  }
+  return out;
+}
+// ps -o pid=,comm= : 「  641 /Applications/LINE.app/Contents/MacOS/LINE」(パスに空白があってもよい)
+function parsePsComm(text) {
+  const m = new Map();
+  for (const line of String(text || "").split("\n")) { const x = /^\s*(\d+)\s+(\/.+?)\s*$/.exec(line); if (x) m.set(Number(x[1]), x[2]); }
+  return m;
+}
+// 閉じられるアプリだけ(/Applications と ~/Applications)。ヘルパーや子プロセスは、最も外側の .app の名前にまとめる
+const appOf = (comm) => { const m = /^\/(?:Applications|Users\/[^/]+\/Applications)\/([^/]+?)\.app\//.exec(String(comm || "")); return m ? m[1] : null; };
+function groupApps(rows, comms, limit = 5) {
+  const t = new Map();
+  for (const r of rows) { const n = appOf(comms.get(r.pid)); if (n) t.set(n, (t.get(n) || 0) + r.bytes); }
+  return [...t].map(([name, bytes]) => ({ name, bytes })).sort((a, b) => b.bytes - a.bytes).slice(0, limit);
+}
+async function heavyApps() {
+  const rows = parseTopMem(await run("top", ["-l", "1", "-o", "mem", "-n", "40", "-stats", "pid,mem,command"], 6000));
+  if (!rows.length) return [];
+  const comms = parsePsComm(await run("ps", ["-o", "pid=,comm=", "-p", rows.map((r) => r.pid).join(",")], 3000));
+  return groupApps(rows, comms);
+}
+
 // Outlook の Dock のバッジ(未読の数字)。`lsappinfo info -only StatusLabel "Microsoft Outlook"` の出力を読む。
 //   動いていて、バッジあり:  "StatusLabel"={ "label"="12" }
 //   動いていて、バッジなし:  "StatusLabel"={ "label"="" }          (未読0件か、Outlook の「Dock にバッジを表示」がオフ)
@@ -212,7 +261,7 @@ function bootMs() {
 
 async function snapshot(extraDirs = []) {
   const total = os.totalmem();
-  const [cpu, vm, disk, batt, pt, rp, ag] = await Promise.all([
+  const [cpu, vm, disk, batt, pt, rp, ag, swapTxt, pressTxt, apps] = await Promise.all([
     cpuPct(),
     cached("vm", 2000, () => run("vm_stat", [])),
     cached("df", 20000, () => run("df", ["-k", "/System/Volumes/Data"])),
@@ -220,6 +269,9 @@ async function snapshot(extraDirs = []) {
     cached("ports", 4000, ports),
     cached("repos", 30000, () => repos(extraDirs)),
     cached("agents", 15000, agents),
+    cached("swap", 5000, () => run("sysctl", ["vm.swapusage"], 2000)),
+    cached("press", 5000, () => run("sysctl", ["-n", "kern.memorystatus_vm_pressure_level"], 2000)),
+    cached("heavy", 20000, heavyApps).catch(() => []),
   ]);
   const cpus = os.cpus();
   const hidden = readHidden();
@@ -230,7 +282,7 @@ async function snapshot(extraDirs = []) {
     cores: cpus.length,
     uptime: Math.round(os.uptime()),
     cpu: { pct: cpu, load: os.loadavg().map((n) => Math.round(n * 100) / 100) },
-    mem: parseVmStat(vm, total),
+    mem: (() => { const m = parseVmStat(vm, total), sw = parseSwap(swapTxt), pr = parsePressure(pressTxt); return { ...m, swapUsed: sw ? sw.used : 0, swapTotal: sw ? sw.total : 0, pressure: pr, level: memLevel({ total: m.total, swapUsed: sw ? sw.used : 0, pressure: pr }), apps }; })(),
     disk: parseDf(disk),
     battery: (() => { const b = parsePmset(batt); return b && { ...b, estimateMin: batteryEst.track(b) }; })(),   // estimateMin: 減り方からの予測(分)。macOS の見積もりが出ないとき用
     ports: pt.map(({ command, cwd, ...rest }) => ({ ...rest, cwd: short(cwd) })),   // 画面には、コマンドを出さない(引数に秘密が混じることがあるため)
@@ -242,4 +294,4 @@ async function snapshot(extraDirs = []) {
 }
 
 const bust = (key) => memo.delete(key);   // 保存(コミット)のあと、プロジェクトの一覧を、すぐ読み直すため
-module.exports = { parseBadge, bust, launcherOk, portsNow, vitals, bootMs, setRepoHidden, validRepoPath, snapshot, parseVmStat, parsePmset, parseDf, parseLsofListen, devServers, parseGitStatus, parseLaunchctlList };
+module.exports = { parseSwap, parsePressure, memLevel, parseTopMem, parsePsComm, appOf, groupApps, parseBadge, bust, launcherOk, portsNow, vitals, bootMs, setRepoHidden, validRepoPath, snapshot, parseVmStat, parsePmset, parseDf, parseLsofListen, devServers, parseGitStatus, parseLaunchctlList };

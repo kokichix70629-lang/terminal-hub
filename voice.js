@@ -92,9 +92,16 @@ function create({ tabs, system, calendar, reports, ai = null, settings = () => (
     const s = await system();
     const bits = [];
     if (s.cpu) bits.push(`CPUは ${s.cpu.pct}パーセント`);
-    if (s.mem) bits.push(`メモリは ${s.mem.pct}パーセント`);
+    if (s.mem) bits.push(`メモリは ${s.mem.pct}パーセント`);   // (足りないときの案内は、下)
     if (s.disk) bits.push(`ディスクは ${s.disk.pct}パーセント`);
-    return bits.length ? `${list(bits)}、使っています。` : "Macの情報を、読み取れませんでした。";
+    if (!bits.length) return "Macの情報を、読み取れませんでした。";
+    let tail = "";
+    const m = s.mem;
+    if (m && (m.level === "warn" || m.level === "crit")) {
+      const gb = Math.round((m.swapUsed || 0) / 1e8) / 10, names = (m.apps || []).slice(0, 3).map((a) => a.name);
+      tail = ` ただし、メモリが足りなくなっています。足りない分を、ディスクに ${gb}ギガバイト逃がしています。${names.length ? `重いアプリは、${list(names)}です。` : ""}使っていないものを、閉じてください。`;
+    }
+    return `${list(bits)}、使っています。${tail}`;
   }
   async function aMail() {
     const m = (await system()).mail;
@@ -165,7 +172,7 @@ function create({ tabs, system, calendar, reports, ai = null, settings = () => (
     [/(メール|めーる|outlook|アウトルック|未読|新着)/, "mail", aMail],
     [/(未送信|送信してない|プッシュ|ぷっしゅ|未保存|コミット|ギット|git|保存してない)/, "git", aGit],
     [/(サーバー|ポート|localhost|ローカルホスト)/, "servers", aServers],
-    [/(cpu|メモリ|ディスク|容量|マック|mac|重い|状態|負荷)/, "mac", aMac],
+    [/(cpu|メモリ|ディスク|容量|マック|mac|重い|状態|負荷|スワップ)/, "mac", aMac],
     [/(作業中|タブ|状況|じょうきょう|いまの|今の|何してる|なにしてる|ターミナル)/, "tabs", aTabs],
   ];
 

@@ -128,3 +128,12 @@ test("メール: Outlook の未読の件数を、答える。動いていない�
   assert.equal((await mk(undefined).handle("メールは")).intent, "mail");
   assert.equal((await make().v.handle("未送信は")).intent, "git", "「未送信」は、これまでどおり、GitHub のこと");
 });
+
+test("Mac の状態: メモリが足りないときは、スワップと、重いアプリを、案内する。余裕があれば、案内しない", async () => {
+  const mem = (o) => ({ pct: 70, total: 8e9, used: 5.6e9, ...o });
+  const r1 = (await make({ sys: { cpu: { pct: 25 }, mem: mem({ level: "warn", swapUsed: 6.4e9, apps: [{ name: "LINE", bytes: 1.7e9 }, { name: "Microsoft PowerPoint", bytes: 1.1e9 }] }), disk: { pct: 36 } } }).v.handle("メモリは?")).reply;
+  assert.match(r1, /メモリは 70パーセント/); assert.match(r1, /足りなくなっています/); assert.match(r1, /6\.4ギガバイト/); assert.match(r1, /LINE、Microsoft PowerPoint/); assert.match(r1, /閉じてください/);
+  const r2 = (await make({ sys: { cpu: { pct: 25 }, mem: mem({ level: "ok", swapUsed: 0.2e9, apps: [{ name: "LINE", bytes: 1e9 }] }), disk: { pct: 36 } } }).v.handle("Macの状態は?")).reply;
+  assert.doesNotMatch(r2, /足りなく|ギガバイト|閉じて/, "余裕があるときは、余計なことを言わない");
+  assert.strictEqual((await make().v.handle("スワップは?")).intent, "mac");
+});

@@ -107,3 +107,10 @@ test("AI に渡す事実: Outlook は、未読の件数だけ(動いていない
   assert.equal(AI.buildFacts({ sys: { mail: { running: false, unread: null } } }).outlookUnread, undefined);
   assert.equal(AI.buildFacts({ sys: { mail: { running: true, unread: null } } }).outlookUnread, undefined);
 });
+
+test("AI に渡す事実: メモリが足りない状態と、重いアプリの名前だけ(プロセスの引数やパスは、入れない)", () => {
+  const f = AI.buildFacts({ sys: { mem: { pct: 70, level: "warn", swapUsed: 6.4e9, apps: [{ name: "LINE", bytes: 1.7e9, comm: "/Applications/LINE.app/x" }, { name: "A", bytes: 1e9 }, { name: "B", bytes: 1e9 }, { name: "C", bytes: 1e9 }] } } });
+  assert.deepEqual(f.memoryTrouble, { level: "warn", swapUsedGB: 6.4, heaviestApps: [{ name: "LINE", gb: 1.7 }, { name: "A", gb: 1 }, { name: "B", gb: 1 }] });
+  assert.ok(!JSON.stringify(f).includes("/Applications"));
+  assert.strictEqual(AI.buildFacts({ sys: { mem: { pct: 70 } } }).memoryTrouble, undefined);
+});

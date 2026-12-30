@@ -87,3 +87,36 @@ test("parseBadge: バッジの数字だけを読む。数字でない印・動�
   for (const bad of [L("•"), L("12; rm -rf"), L("abc"), L("1234567")]) assert.deepEqual(parseBadge(bad), { running: true, unread: null, more: false }, bad);
   for (const off of ['"StatusLabel"=NULL', "", null, undefined]) assert.deepEqual(parseBadge(off), { running: false, unread: null, more: false });
 });
+
+// ---- メモリの余裕(スワップと、重いアプリ) ----
+test("parseSwap / parsePressure: macOS の出力を読む。読めないときは null", () => {
+  assert.deepEqual(s.parseSwap("vm.swapusage: total = 7168.00M  used = 6254.12M  free = 913.88M  (encrypted)"), { total: 7516192768, used: 6557920133, free: 958272635 });
+  assert.strictEqual(s.parseSwap(""), null); assert.strictEqual(s.parseSwap("おかしな文"), null); assert.strictEqual(s.parseSwap(undefined), null);
+  assert.deepEqual(["1", "2", "4", "3", "", "x"].map(s.parsePressure), ["normal", "warn", "critical", null, null, null]);
+});
+
+test("memLevel: スワップが、物理メモリの半分で「注意」、同じ量で「要対応」。macOS が正常と言っても、スワップで見る", () => {
+  const GB = 1073741824, t = 8 * GB;
+  assert.strictEqual(s.memLevel({ total: t, swapUsed: 1 * GB, pressure: "normal" }), "ok");
+  assert.strictEqual(s.memLevel({ total: t, swapUsed: 3.9 * GB, pressure: "normal" }), "ok");
+  assert.strictEqual(s.memLevel({ total: t, swapUsed: 4 * GB, pressure: "normal" }), "warn");
+  assert.strictEqual(s.memLevel({ total: t, swapUsed: 6.4 * GB, pressure: "normal" }), "warn", "6.4GB でも macOS は「正常」と言っていた");
+  assert.strictEqual(s.memLevel({ total: t, swapUsed: 9.7 * GB, pressure: "normal" }), "crit", "Word の保存エラーのときの状態");
+  assert.strictEqual(s.memLevel({ total: t, swapUsed: 0, pressure: "warn" }), "warn");
+  assert.strictEqual(s.memLevel({ total: t, swapUsed: 0, pressure: "critical" }), "crit");
+  assert.strictEqual(s.memLevel({ total: 0, swapUsed: 0, pressure: null }), "ok", "読めないときは、騒がない");
+  assert.strictEqual(s.memLevel({ total: 32 * GB, swapUsed: 6 * GB, pressure: "normal" }), "ok", "大きいメモリの Mac では、同じスワップでも、余裕がある");
+});
+
+test("重いアプリ: top の圧縮込みの値を、アプリごとに合計する。閉じられないもの(システム)は、入れない", () => {
+  const top = "Processes: 500 total\nPID    MEM    COMMAND\n49283  1665M  LINE\n90477  1.1G   Microsoft PowerP\n403    941M-  WindowServer\n55622  687M+  Google Chrome He\n55623  500M   Google Chrome He\n666    594M   Terminal\n123    512K   foo\n";
+  const rows = s.parseTopMem(top);
+  assert.strictEqual(rows.length, 7); assert.deepEqual(rows[0], { pid: 49283, bytes: 1665 * 1048576 }); assert.strictEqual(rows[1].bytes, Math.round(1.1 * 1073741824)); assert.strictEqual(rows[6].bytes, 512 * 1024);
+  const ps = "49283 /Applications/LINE.app/Contents/MacOS/LINE\n90477 /Applications/Microsoft PowerPoint.app/Contents/MacOS/Microsoft PowerPoint\n403 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer\n55622 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/1/Helpers/Google Chrome Helper (Renderer).app/Contents/MacOS/Google Chrome Helper (Renderer)\n55623 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome\n666 /System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal\n123 /usr/bin/foo\n";
+  const apps = s.groupApps(rows, s.parsePsComm(ps));
+  assert.deepEqual(apps.map((a) => a.name), ["LINE", "Google Chrome", "Microsoft PowerPoint"], "大きい順(LINE 1665M > Chrome 687+500M > PowerPoint 1.1G)");
+  assert.strictEqual(apps.find((a) => a.name === "Google Chrome").bytes, (687 + 500) * 1048576, "ヘルパーは、本体にまとめる");
+  assert.ok(!apps.some((a) => /WindowServer|Terminal|foo/.test(a.name)), "システムのものは、入れない");
+  assert.strictEqual(s.groupApps(rows, s.parsePsComm(ps), 2).length, 2);
+  assert.deepEqual(s.parseTopMem(""), []); assert.strictEqual(s.appOf(undefined), null); assert.strictEqual(s.appOf("/Users/a/Applications/X Y.app/Contents/MacOS/X"), "X Y");
+});

@@ -1276,7 +1276,7 @@ function renderSystem() {
   $("#chip").textContent = `${sys.chip || ""} · 起動して ${hoursOf(sys.uptime)}`;
   $("#vitals").innerHTML =
     meter("CPU", sys.cpu.pct, high(sys.cpu.pct), `負荷 ${sys.cpu.load.join(" / ")} · ${sys.cores}コア`) +
-    meter("メモリ", sys.mem.pct, high(sys.mem.pct), `${GB(sys.mem.used)} / ${GB(sys.mem.total)} GB`) +
+    meter("メモリ", sys.mem.pct, sys.mem.level === "crit" ? "crit" : sys.mem.level === "warn" ? "hi" : high(sys.mem.pct), `${GB(sys.mem.used)} / ${GB(sys.mem.total)} GB${sys.mem.swapUsed > 0 ? ` · スワップ ${GB(sys.mem.swapUsed)} GB` : ""}`) +
     (d ? meter("ディスク", d.pct, high(d.pct), `空き ${GB(d.avail)} GB / ${GB(d.total)} GB`) : "") +
     (b ? batteryBlock(b) : "");
 
@@ -1284,7 +1284,12 @@ function renderSystem() {
   const al = [];      // [種類, 色, 文]  種類は、「消した」の記録に使う(重さが変わったら、別の通知として、また出る)
   if (b && !b.charging && !b.ac && b.pct <= 20) { const L = lifeOf(b); al.push([b.pct <= 10 ? "battery:crit" : "battery:warn", b.pct <= 10 ? "bad" : "", `バッテリーの残りが ${b.pct}% です${/^あと/.test(L.main) ? `(${L.main})` : ""}。充電してください`]); }
   if (d && d.pct >= 90) al.push([d.pct >= 95 ? "disk:crit" : "disk:warn", d.pct >= 95 ? "bad" : "", `ディスクの空きが少なくなっています(空き ${GB(d.avail)} GB)`]);
-  if (sys.mem.pct >= 90) al.push(["mem", "", `メモリの使用が ${sys.mem.pct}% です`]);
+  // メモリが足りない: 「使用中の%」だけでは見つからない(足りない分は、ディスクのスワップに逃げて、%は低いまま)。スワップの量で見る
+  const ml = sys.mem.level;
+  if (ml === "warn" || ml === "crit") {
+    const heavy = (sys.mem.apps || []).slice(0, 3).map((a) => `${a.name} ${GB(a.bytes)} GB`).join("、");
+    al.push(["swap:" + ml, ml === "crit" ? "bad" : "", `メモリが足りなくなっています(スワップ ${GB(sys.mem.swapUsed)} GB 使用)${heavy ? `。重いアプリ: ${heavy}` : ""}。使っていないものを閉じてください`]);
+  } else if (sys.mem.pct >= 90) al.push(["mem", "", `メモリの使用が ${sys.mem.pct}% です`]);
   const failed = (sys.agents || []).filter((a) => a.failed);
   if (failed.length) al.push(["agents:" + failed.map((a) => a.label).sort().join(","), "bad", `常駐ジョブが失敗しています: ${failed.map((a) => a.label).join("、")}`]);
   const dirty = (sys.repos || []).filter((r) => r.changed >= 20);
